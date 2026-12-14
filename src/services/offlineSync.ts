@@ -174,6 +174,17 @@ export class OfflineSyncService {
             }
           }
 
+          // 11. Send Persistent Notification
+          else if (item.actionType === 'send_notification') {
+            const notif = sanitizeForFirestore(item.payload);
+            if (notif && notif.id && notif.userId) {
+              await setDoc(doc(firestoreDb, 'notifications', notif.id), notif, { merge: true });
+            } else {
+              await db.offlineQueue.delete(item.id);
+              continue;
+            }
+          }
+
           // Mark item as synced
           await db.offlineQueue.update(item.id, { status: 'synced' });
           processed++;

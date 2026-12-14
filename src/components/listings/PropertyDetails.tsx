@@ -32,15 +32,17 @@ import {
   Car,
   Maximize2,
   Gauge,
+  Wrench,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../db/db';
 import { recordPropertyView, recordPropertyRating } from '../../services/statsService';
 import { ShareModal } from '../common/ShareModal';
-import { NotificationItem } from '../../types';
+import { NotificationItem, MaintenanceRequest, MaintenanceCategory, MaintenanceUrgency } from '../../types';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { notificationService } from '../../services/notificationService';
+import { offlineSyncService } from '../../services/offlineSync';
 
 interface PropertyDetailsProps {
   property: Property;
@@ -61,6 +63,12 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
   const [lightboxZoomed, setLightboxZoomed] = useState(false);
   const [showApplyModal, setShowApplyModal] = useState(false);
   const [showReportModal, setShowReportModal] = useState(false);
+  const [showMaintenanceModal, setShowMaintenanceModal] = useState(false);
+  const [maintCategory, setMaintCategory] = useState<MaintenanceCategory>('Plumbing');
+  const [maintUrgency, setMaintUrgency] = useState<MaintenanceUrgency>('medium');
+  const [maintTitle, setMaintTitle] = useState('');
+  const [maintDescription, setMaintDescription] = useState('');
+  const [maintSubmitting, setMaintSubmitting] = useState(false);
   const [showCalculator, setShowCalculator] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [userRating, setUserRating] = useState<number | null>(null);
@@ -171,20 +179,25 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
       };
 
       try {
-        await db.notifications.put(notifItem);
-        await setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(notifItem));
+        await setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(notifItem), { merge: true });
       } catch (err) {
-        console.warn('Could not post favorite notification to Firestore:', err);
+        console.warn('Could not post favorite notification immediately, queued:', err);
+        await offlineSyncService.enqueueAction('send_notification', notifItem);
       }
 
-      notificationService.dispatchNotification({
-        id: notifId,
-        title: notifItem.title,
-        message: notifItem.message,
-        type: 'property_favorite',
-        actionUrl: notifItem.actionUrl,
-        timestamp: notifItem.timestamp,
-      });
+      if (property.landlordId === currentUser.id) {
+        await db.notifications.put(notifItem);
+        notificationService.dispatchNotification({
+          id: notifId,
+          dedupeKey: notifId.startsWith('notif_') ? notifId.slice(6) : notifId,
+          userId: property.landlordId,
+          title: notifItem.title,
+          message: notifItem.message,
+          type: 'property_favorite',
+          actionUrl: notifItem.actionUrl,
+          timestamp: notifItem.timestamp,
+        });
+      }
     }
   };
 
@@ -219,20 +232,110 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
     };
 
     try {
-      await db.notifications.put(notifItem);
-      await setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(notifItem));
+      await setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(notifItem), { merge: true });
     } catch (err) {
-      console.warn('Could not post rating notification to Firestore:', err);
+      console.warn('Could not post rating notification immediately, queued:', err);
+      await offlineSyncService.enqueueAction('send_notification', notifItem);
     }
 
-    notificationService.dispatchNotification({
-      id: notifId,
-      title: notifItem.title,
-      message: notifItem.message,
-      type: 'property_rating',
-      actionUrl: notifItem.actionUrl,
-      timestamp: notifItem.timestamp,
-    });
+    if (property.landlordId === currentUser.id) {
+      await db.notifications.put(notifItem);
+      notificationService.dispatchNotification({
+        id: notifId,
+        dedupeKey: notifId.startsWith('notif_') ? notifId.slice(6) : notifId,
+        userId: property.landlordId,
+        title: notifItem.title,
+        message: notifItem.message,
+        type: 'property_rating',
+        actionUrl: notifItem.actionUrl,
+        timestamp: notifItem.timestamp,
+      });
+    }
+  };
+
+  const handleSubmitPropertyMaintenance = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isGuest || !currentUser || currentUser.id === 'guest_explorer') {
+      showToast('Please sign in to submit a repair or maintenance ticket.');
+      if (onOpenAuthModal) onOpenAuthModal();
+      return;
+    }
+    if (!maintTitle.trim() || !maintDescription.trim()) return;
+
+    setMaintSubmitting(true);
+    try {
+      const uid = auth.currentUser?.uid || currentUser.id;
+      const now = Date.now();
+      const ticketId = `maint_${now}_${Math.random().toString(36).substring(2, 6)}`;
+      const newTicket: MaintenanceRequest = {
+        id: ticketId,
+        propertyId: currentProp.id,
+        propertyName: currentProp.name,
+        tenantId: uid,
+        tenantName: currentUser.name,
+        landlordId: currentProp.landlordId,
+        category: maintCategory,
+        title: maintTitle.trim(),
+        description: maintDescription.trim(),
+        urgency: maintUrgency,
+        status: 'open',
+        photos: [],
+        reportedAt: now,
+        updatedAt: now,
+        assignedTo: 'Pending Technician',
+      };
+
+      const cleanTicket = sanitizeForFirestore(newTicket);
+      await db.maintenanceRequests.put(cleanTicket);
+
+      if (auth.currentUser && navigator.onLine) {
+        try {
+          await setDoc(doc(firestoreDb, 'maintenanceRequests', ticketId), cleanTicket);
+        } catch {
+          await offlineSyncService.enqueueAction('submit_maintenance', cleanTicket);
+        }
+      } else {
+        await offlineSyncService.enqueueAction('submit_maintenance', cleanTicket);
+      }
+
+      const notifId = `notif_maint_${ticketId}`;
+      const ownerNotification: NotificationItem = {
+        id: notifId,
+        userId: currentProp.landlordId,
+        title: `${maintUrgency === 'emergency' ? 'URGENT ' : ''}Repair Ticket: ${currentProp.name}`,
+        message: `${currentUser.name} reported a ${maintCategory} (${maintUrgency.toUpperCase()}) issue on "${currentProp.name}": "${newTicket.title}".`,
+        type: 'maintenance_update',
+        read: false,
+        timestamp: now,
+        actionUrl: 'landlord?tab=maintenance',
+      };
+      const cleanNotif = sanitizeForFirestore(ownerNotification);
+
+      if (currentProp.landlordId === uid) {
+        await db.notifications.put(cleanNotif);
+        notificationService.dispatchNotification({
+          ...cleanNotif,
+          dedupeKey: `maint_${ticketId}`,
+        });
+      }
+
+      if (auth.currentUser && navigator.onLine) {
+        try {
+          await setDoc(doc(firestoreDb, 'notifications', notifId), cleanNotif);
+        } catch {
+          await offlineSyncService.enqueueAction('send_notification', cleanNotif);
+        }
+      } else {
+        await offlineSyncService.enqueueAction('send_notification', cleanNotif);
+      }
+
+      setShowMaintenanceModal(false);
+      setMaintTitle('');
+      setMaintDescription('');
+      showToast('Repair / maintenance ticket submitted and attached to this property!');
+    } finally {
+      setMaintSubmitting(false);
+    }
   };
 
   const handleShare = () => {
@@ -922,19 +1025,38 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
             </div>
           </div>
 
-          {/* Safety & Report Listing Bar */}
-          <div className="flex items-center justify-between gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+          {/* Safety Report & Rental Maintenance Bar */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
             <span className="text-slate-600">
-              See suspicious info, fake photos, or inappropriate content?
+              Need repairs on this listing or spotted an issue?
             </span>
-            <button
-              type="button"
-              onClick={() => setShowReportModal(true)}
-              className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg font-bold transition cursor-pointer"
-            >
-              <Flag className="w-3.5 h-3.5" />
-              <span>Report Listing</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {property.listingCategory !== 'sale' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isGuest || !currentUser || currentUser.id === 'guest_explorer') {
+                      showToast('Please sign in to submit a repair or maintenance ticket.');
+                      if (onOpenAuthModal) onOpenAuthModal();
+                      return;
+                    }
+                    setShowMaintenanceModal(true);
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg font-bold transition cursor-pointer"
+                >
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>Report Repair / Maintenance</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowReportModal(true)}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg font-bold transition cursor-pointer"
+              >
+                <Flag className="w-3.5 h-3.5" />
+                <span>Report Listing</span>
+              </button>
+            </div>
           </div>
 
           {/* Sales Transaction Disclaimer Note (Requirement 2) */}
@@ -1012,6 +1134,114 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
             if (onOpenAuthModal) onOpenAuthModal();
           }}
         />
+      )}
+
+      {/* Property-Attached Repair / Maintenance Ticket Modal */}
+      {showMaintenanceModal && (
+        <div className="fixed inset-0 z-70 flex items-center justify-center bg-black/65 p-3 backdrop-blur-xs overflow-y-auto">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl p-5 space-y-3 animate-in zoom-in-95 duration-150 my-auto">
+            <div className="flex items-center justify-between pb-2.5 border-b border-slate-200">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-blue-50 text-blue-700">
+                  <Wrench className="w-4 h-4" />
+                </div>
+                <div>
+                  <h4 className="font-extrabold text-sm text-slate-900">
+                    Submit Repair / Maintenance Ticket
+                  </h4>
+                  <p className="text-[11px] text-slate-500 truncate max-w-[230px]">
+                    Attached to: {currentProp.name}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMaintenanceModal(false)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitPropertyMaintenance} className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Category</label>
+                  <select
+                    value={maintCategory}
+                    onChange={e => setMaintCategory(e.target.value as MaintenanceCategory)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-xl bg-white"
+                  >
+                    <option value="Plumbing">Plumbing</option>
+                    <option value="Electrical">Electrical</option>
+                    <option value="Solar / Power">Solar / Power</option>
+                    <option value="Borehole / Water">Borehole / Water</option>
+                    <option value="Damage Report">Damage Report</option>
+                    <option value="Security / Locks">Security / Locks</option>
+                    <option value="Roof / Ceiling">Roof / Ceiling</option>
+                    <option value="General Request">General Request</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Urgency</label>
+                  <select
+                    value={maintUrgency}
+                    onChange={e => setMaintUrgency(e.target.value as MaintenanceUrgency)}
+                    className="w-full px-2.5 py-2 border border-slate-300 rounded-xl bg-white"
+                  >
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High (Urgent)</option>
+                    <option value="emergency">Emergency</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Issue Summary *</label>
+                <input
+                  type="text"
+                  required
+                  maxLength={150}
+                  placeholder="e.g. Leaking geyser valve in bathroom"
+                  value={maintTitle}
+                  onChange={e => setMaintTitle(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Details *</label>
+                <textarea
+                  rows={3}
+                  required
+                  maxLength={3000}
+                  placeholder="Describe the repair or maintenance issue..."
+                  value={maintDescription}
+                  onChange={e => setMaintDescription(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => setShowMaintenanceModal(false)}
+                  className="px-4 py-2 border border-slate-300 rounded-xl font-semibold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={maintSubmitting}
+                  className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-xl font-bold cursor-pointer"
+                >
+                  {maintSubmitting ? 'Sending...' : 'Submit Ticket & Notify Owner'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
 
       {/* Interactive Zoomable Photo Lightbox (Pinch-Zoom + Click-to-Zoom 2x) */}

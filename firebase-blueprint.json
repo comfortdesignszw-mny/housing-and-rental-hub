@@ -274,7 +274,7 @@
     },
     "MaintenanceRequest": {
       "title": "MaintenanceRequest",
-      "description": "Property repair and maintenance ticket",
+      "description": "Property repair and maintenance ticket attached to a property listing",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
@@ -286,15 +286,16 @@
         "category": { "type": "string", "maxLength": 50 },
         "title": { "type": "string", "maxLength": 150 },
         "description": { "type": "string", "maxLength": 3000 },
-        "urgency": { "type": "string", "maxLength": 20 },
-        "status": { "type": "string", "maxLength": 30 },
+        "urgency": { "type": "string", "enum": ["low", "medium", "high", "emergency"] },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved", "closed"] },
         "photos": { "type": "array" },
         "reportedAt": { "type": "number" },
         "resolvedAt": { "type": "number" },
+        "updatedAt": { "type": "number" },
         "estimatedCost": { "type": "number" },
         "assignedTo": { "type": "string", "maxLength": 100 }
       },
-      "required": ["id", "propertyId", "landlordId", "tenantId", "title", "category", "urgency", "status", "reportedAt"]
+      "required": ["id", "propertyId", "propertyName", "landlordId", "tenantId", "title", "category", "urgency", "status", "reportedAt"]
     },
     "Notification": {
       "title": "Notification",

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { Property, Tenant, RentPayment, RentalApplication } from '../../types';
+import { Property, Tenant, RentPayment, RentalApplication, NotificationItem } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
-import { doc, updateDoc, deleteField } from 'firebase/firestore';
+import { doc, updateDoc, setDoc, deleteDoc, deleteField } from 'firebase/firestore';
 import { offlineSyncService } from '../../services/offlineSync';
 import { TenantManagement } from './TenantManagement';
 import { RentCollection } from './RentCollection';
@@ -58,19 +58,31 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
   const { currentUser, role, isGuest } = useAuth();
   const isTenant = role === 'tenant';
 
+  const resolveSubTab = (tab?: string) => {
+    if (tab === 'offers' || tab === 'property_offers') return 'property_offers' as const;
+    if (tab === 'maintenance') return 'maintenance' as const;
+    if (tab === 'applications' && role !== 'tenant') return 'applications' as const;
+    if (tab === 'properties' && role !== 'tenant') return 'properties' as const;
+    if (tab === 'tenants' && role !== 'tenant') return 'tenants' as const;
+    if (tab === 'rent') return 'rent' as const;
+    if (tab === 'leases') return 'leases' as const;
+    if (tab === 'classified_ads') return 'classified_ads' as const;
+    if (tab === 'overview') return 'overview' as const;
+    return null;
+  };
+
   const [activeSubTab, setActiveSubTab] = useState<
     'overview' | 'properties' | 'applications' | 'tenants' | 'rent' | 'leases' | 'maintenance' | 'property_offers' | 'classified_ads'
   >(() => {
-    if (initialSubTab === 'offers' || initialSubTab === 'property_offers') return 'property_offers';
-    if (role === 'tenant') return 'property_offers';
-    return 'overview';
+    return resolveSubTab(initialSubTab) || (role === 'tenant' ? 'property_offers' : 'overview');
   });
 
   React.useEffect(() => {
-    if (initialSubTab === 'offers' || initialSubTab === 'property_offers') {
-      setActiveSubTab('property_offers');
+    const resolved = resolveSubTab(initialSubTab);
+    if (resolved) {
+      setActiveSubTab(resolved);
     }
-  }, [initialSubTab]);
+  }, [initialSubTab, role]);
 
   const [editingProperty, setEditingProperty] = useState<Property | null>(null);
   const [previewingProperty, setPreviewingProperty] = useState<Property | null>(null);
@@ -145,16 +157,28 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
       []
     ) || [];
 
-  // Load maintenance
+  const pendingApplicationsCount = applications.filter(a => a.status === 'pending').length;
+
+  // Load maintenance (open tickets where user is either listing owner or tenant reporter)
   const openMaintenance: number =
     useLiveQuery(
       async () => {
         if (!currentUser) return 0;
-        return db.maintenanceRequests
-          .where('landlordId')
-          .equals(currentUser.id)
-          .filter(m => m.status !== 'resolved' && m.status !== 'closed')
-          .count();
+        const [asLandlord, asTenant] = await Promise.all([
+          db.maintenanceRequests.where('landlordId').equals(currentUser.id).toArray(),
+          db.maintenanceRequests.where('tenantId').equals(currentUser.id).toArray(),
+        ]);
+        const seen = new Set<string>();
+        let openCount = 0;
+        for (const item of [...asLandlord, ...asTenant]) {
+          if (!seen.has(item.id)) {
+            seen.add(item.id);
+            if (item.status !== 'resolved' && item.status !== 'closed') {
+              openCount++;
+            }
+          }
+        }
+        return openCount;
       },
       [currentUser?.id],
       0
@@ -264,9 +288,49 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
     await db.properties.delete(id);
     await db.savedProperties.where('propertyId').equals(id).delete();
     await db.applications.where('propertyId').equals(id).delete();
+    try {
+      await deleteDoc(doc(firestoreDb, 'properties', id));
+    } catch (err) {
+      console.warn('Could not delete property from Firestore immediately:', err);
+    }
 
     showNotice(`Property "${name}" has been permanently deleted.`);
     setPropertyToDelete(null);
+  };
+
+  const handleUpdateApplicationStatus = async (
+    app: RentalApplication,
+    newStatus: 'approved' | 'rejected'
+  ) => {
+    await db.applications.update(app.id, { status: newStatus });
+
+    try {
+      await updateDoc(doc(firestoreDb, 'applications', app.id), { status: newStatus });
+    } catch (err) {
+      console.warn('Application status update note:', err);
+    }
+
+    const now = Date.now();
+    const notifId = `notif_app_upd_${app.id}_${newStatus}`;
+    const notifItem: NotificationItem = {
+      id: notifId,
+      userId: app.applicantId,
+      title: `Application ${newStatus === 'approved' ? 'Approved!' : 'Declined'}: ${app.propertyName}`,
+      message: `Your application for "${app.propertyName}" has been ${newStatus} by the property owner.`,
+      type: 'application_update',
+      read: false,
+      timestamp: now,
+      actionUrl: `listings?propertyId=${app.propertyId}`,
+    };
+
+    try {
+      await setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(notifItem), { merge: true });
+    } catch (err) {
+      console.warn('Could not send application decision notification immediately, queued:', err);
+      await offlineSyncService.enqueueAction('send_notification', notifItem);
+    }
+
+    showNotice(`Application from ${app.applicantName} marked ${newStatus.toUpperCase()}. Applicant notified.`);
   };
 
   return (
@@ -478,13 +542,18 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
         {!isTenantView && (
           <button
             onClick={() => setActiveSubTab('applications')}
-            className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center leading-tight ${
+            className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center gap-1 leading-tight ${
               activeSubTab === 'applications'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
             <span className="break-words">Applications ({applications.length})</span>
+            {pendingApplicationsCount > 0 && (
+              <span className="shrink-0 px-1.5 py-0.2 rounded-full text-[10px] font-black bg-emerald-600 text-white animate-pulse">
+                {pendingApplicationsCount}
+              </span>
+            )}
           </button>
         )}
 
@@ -525,13 +594,16 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
 
         <button
           onClick={() => setActiveSubTab('maintenance')}
-          className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center leading-tight ${
+          className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center gap-1 leading-tight ${
             activeSubTab === 'maintenance'
               ? 'bg-white text-slate-900 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
           <span className="break-words">Repairs ({openMaintenance})</span>
+          {openMaintenance > 0 && (
+            <span className="shrink-0 w-2 h-2 rounded-full bg-amber-500 animate-pulse" aria-hidden="true" />
+          )}
         </button>
 
         {!isTenantView && (
@@ -900,9 +972,20 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-bold border border-emerald-200">
                             {app.propertyName}
+                          </span>
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold uppercase ${
+                              app.status === 'approved'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : app.status === 'rejected'
+                                ? 'bg-rose-100 text-rose-800'
+                                : 'bg-amber-100 text-amber-800'
+                            }`}
+                          >
+                            {app.status}
                           </span>
                           <span className="text-[11px] text-slate-400">
                             Applied {new Date(app.appliedAt).toLocaleDateString()}
@@ -913,7 +996,26 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                         </h4>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {app.status === 'pending' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateApplicationStatus(app, 'approved')}
+                              className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer"
+                            >
+                              <CheckCircle className="w-3.5 h-3.5" />
+                              <span>Approve</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateApplicationStatus(app, 'rejected')}
+                              className="flex items-center gap-1 px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition cursor-pointer"
+                            >
+                              <span>Decline</span>
+                            </button>
+                          </>
+                        )}
                         <a
                           href={waUrl}
                           target="_blank"

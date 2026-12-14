@@ -15,6 +15,9 @@ import {
   Sparkles,
   Star,
   Heart,
+  Wrench,
+  Flag,
+  ShieldAlert,
 } from 'lucide-react';
 import { notificationService, TopBarTileData } from '../../services/notificationService';
 
@@ -87,15 +90,21 @@ export const TopBarNotificationTile: React.FC<TopBarNotificationTileProps> = ({
       case 'property_favorite':
         return { label: 'Listing Saved ❤️', color: 'bg-rose-500/20 text-rose-300 border-rose-500/40', icon: Heart };
       case 'property_offer':
-        return { label: 'Property Owner Offer', color: 'bg-teal-500/20 text-teal-300 border-teal-500/40', icon: Home };
+        return { label: 'Property Request / Offer', color: 'bg-teal-500/20 text-teal-300 border-teal-500/40', icon: Home };
+      case 'maintenance_update':
+        return { label: 'Repair / Maintenance', color: 'bg-blue-500/20 text-blue-300 border-blue-500/40', icon: Wrench };
       case 'message':
         return { label: 'Direct Message', color: 'bg-blue-500/20 text-blue-300 border-blue-500/40', icon: MessageSquare };
       case 'rent_due':
         return { label: 'Rent Due Alert', color: 'bg-rose-500/20 text-rose-300 border-rose-500/40', icon: DollarSign };
       case 'application_update':
-        return { label: 'Application Status', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', icon: FileText };
+        return { label: 'Application / Enquiry', color: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', icon: FileText };
+      case 'report_submitted':
+        return { label: 'Safety Report', color: 'bg-rose-500/20 text-rose-300 border-rose-500/40', icon: Flag };
+      case 'account_status':
+        return { label: 'Account Status', color: 'bg-amber-500/20 text-amber-300 border-amber-500/40', icon: ShieldAlert };
       default:
-        return { label: 'Comfort Hub Alert', color: 'bg-amber-500/20 text-amber-300 border-amber-500/40', icon: Bell };
+        return { label: 'Comfort Listings Alert', color: 'bg-amber-500/20 text-amber-300 border-amber-500/40', icon: Bell };
     }
   };
 

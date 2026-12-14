@@ -46,7 +46,7 @@ export const Footer: React.FC<FooterProps> = ({
             </div>
 
             <p className="text-xs text-slate-400 leading-relaxed">
-              Zimbabwe's premier offline-first housing and rental platform. Facilitating transparent connections between verified tenants, property owners, and registered real estate agents.
+              Zimbabwe's Premier Offline-first Property Listings Platform. Facilitating transparent connections between verified Tenants, Property Owners, Buyers and Registered Real Estate Agents.
             </p>
 
             <div className="flex items-center gap-2 pt-1 text-[11px] text-emerald-400">

@@ -273,6 +273,7 @@ export interface MaintenanceRequest {
   photos: string[];
   reportedAt: number;
   resolvedAt?: number;
+  updatedAt?: number;
   estimatedCost?: number;
   assignedTo?: string;
 }
@@ -475,6 +476,7 @@ export interface OfflineQueueItem {
     | 'submit_maintenance'
     | 'record_payment'
     | 'update_maintenance_status'
+    | 'send_notification'
     | 'save_classified_ad'
     | 'delete_classified_ad'
     | 'submit_report';

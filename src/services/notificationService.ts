@@ -1,4 +1,5 @@
 import { NotificationItem, NotificationSettings, NotificationSoundChoice } from '../types';
+import { db } from '../db/db';
 
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   pushEnabled: true,
@@ -31,6 +32,7 @@ class NotificationEngine {
   private tileListeners: Set<TileListener> = new Set();
   private activeTile: TopBarTileData | null = null;
   private tileDismissTimeout: any = null;
+  private recentlyDispatched: Map<string, number> = new Map();
 
   constructor() {
     this.setupAudioUnlockListeners();
@@ -52,7 +54,7 @@ class NotificationEngine {
             this.audioCtx = new AudioContextClass();
           }
           if (this.audioCtx && this.audioCtx.state === 'suspended') {
-            this.audioCtx.resume();
+            this.audioCtx.resume().catch(() => {});
           }
           this.audioUnlocked = true;
         }
@@ -69,7 +71,7 @@ class NotificationEngine {
     window.addEventListener('keydown', unlock, { passive: true, once: true });
   }
 
-  private getAudioContext(): AudioContext | null {
+  private async getAudioContext(): Promise<AudioContext | null> {
     if (typeof window === 'undefined') return null;
     try {
       const AudioContextClass =
@@ -79,7 +81,7 @@ class NotificationEngine {
         this.audioCtx = new AudioContextClass();
       }
       if (this.audioCtx.state === 'suspended') {
-        this.audioCtx.resume();
+        await this.audioCtx.resume().catch(() => {});
       }
       return this.audioCtx;
     } catch (e) {
@@ -120,13 +122,13 @@ class NotificationEngine {
    * Synthesize real, high-fidelity notification audio tones using the Web Audio API.
    * Works offline with zero network latency and no external assets required.
    */
-  public playSound(choice: NotificationSoundChoice = 'chime'): void {
+  public async playSound(choice: NotificationSoundChoice = 'chime'): Promise<void> {
     const settings = this.getSettings();
     if (settings.silentMode || choice === 'none') {
       return;
     }
 
-    const ctx = this.getAudioContext();
+    const ctx = await this.getAudioContext();
     if (!ctx) {
       this.playFallbackBeep();
       return;
@@ -290,7 +292,6 @@ class NotificationEngine {
           } catch {}
         }, durationMs);
       } catch (err) {
-        // Can fail if tab is not active or battery saver is active
         console.debug('Wake lock request notice:', err);
       }
     }
@@ -374,27 +375,76 @@ class NotificationEngine {
   }
 
   /**
+   * Computes live cumulative unread notifications + unread messages count from IndexedDB
+   */
+  public async computeUnreadBadgeCount(userId?: string): Promise<number> {
+    try {
+      if (!userId) {
+        const unreadNotifs = await db.notifications.filter(n => !n.read).count();
+        const unreadMsgs = await db.messages.filter(m => m.status !== 'read').count();
+        return unreadNotifs + unreadMsgs;
+      }
+      const unreadNotifs = await db.notifications
+        .where('userId')
+        .equals(userId)
+        .filter(n => !n.read)
+        .count();
+      const unreadMsgs = await db.messages
+        .where('recipientId')
+        .equals(userId)
+        .filter(m => m.status !== 'read')
+        .count();
+      return unreadNotifs + unreadMsgs;
+    } catch {
+      return 1;
+    }
+  }
+
+  private wasRecentlyDispatched(key: string): boolean {
+    const now = Date.now();
+    // Prune entries older than 60 seconds
+    for (const [k, ts] of this.recentlyDispatched.entries()) {
+      if (now - ts > 60_000) {
+        this.recentlyDispatched.delete(k);
+      }
+    }
+    if (this.recentlyDispatched.has(key)) {
+      return true;
+    }
+    this.recentlyDispatched.set(key, now);
+    return false;
+  }
+
+  /**
    * Dispatch a notification across all enabled channels:
    * 1. Audio Sound (even when phone is sleeping/idle)
    * 2. Device Wake (Screen Wake Lock + haptic vibration)
    * 3. In-App Top Bar Notification Tile
-   * 4. System / OS Push Notification via Service Worker (with badge tile on Android top bar)
+   * 4. Cumulative App Icon Badge Counter (PWA / OS Launcher Icon)
+   * 5. System / OS Push Notification via Service Worker (with notification icon in status bar)
    */
   public async dispatchNotification(item: {
     id?: string;
+    dedupeKey?: string;
+    userId?: string;
     title: string;
     message: string;
     type?: NotificationItem['type'] | string;
     actionUrl?: string;
     timestamp?: number;
+    badgeCount?: number;
   }): Promise<void> {
     const settings = this.getSettings();
     const notifId = item.id || `notif_${Date.now()}`;
+    const dedupeKey = item.dedupeKey || notifId;
+    if (this.wasRecentlyDispatched(dedupeKey)) {
+      return;
+    }
     const timestamp = item.timestamp || Date.now();
 
     // 1. Play audible sound if not in silent mode
     if (!settings.silentMode && settings.soundEnabled) {
-      this.playSound(settings.soundChoice);
+      await this.playSound(settings.soundChoice);
     }
 
     // 2. Wake device screen & trigger vibration
@@ -417,14 +467,14 @@ class NotificationEngine {
       );
     }
 
-    // 4. Update Device / PWA App Badge in top status bar
-    try {
-      if ('setAppBadge' in navigator) {
-        await (navigator as any).setAppBadge(1);
-      }
-    } catch {}
+    // 4. Update Device / PWA App Icon Badge Counter accurately
+    const computedCount =
+      typeof item.badgeCount === 'number'
+        ? Math.max(1, item.badgeCount)
+        : Math.max(1, await this.computeUnreadBadgeCount(item.userId));
+    await this.updateBadge(computedCount);
 
-    // 5. System / Browser Push Notification
+    // 5. System / Browser Push Notification in device notification area
     if (
       settings.pushEnabled &&
       typeof window !== 'undefined' &&
@@ -435,15 +485,15 @@ class NotificationEngine {
         const notifOptions: NotificationOptions & { renotify?: boolean } = {
           body: item.message,
           icon: '/pwa-192x192.png',
-          // Badge displays in the Android status bar / top notification tile area
           badge: '/pwa-192x192.png',
-          tag: notifId,
+          tag: dedupeKey,
           renotify: true,
           silent: settings.silentMode,
           requireInteraction: settings.wakeDeviceEnabled,
           data: {
             actionUrl: item.actionUrl || '/',
             id: notifId,
+            badgeCount: computedCount,
           },
         };
 
@@ -451,8 +501,8 @@ class NotificationEngine {
           (notifOptions as any).vibrate = [300, 150, 300, 150, 450];
         }
 
-        // Try Service Worker registration first for native Android background wake
-        if ('serviceWorker' in navigator) {
+        // Try active Service Worker registration first for notification area + launcher badge support
+        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
           const reg = await navigator.serviceWorker.ready;
           if (reg && reg.showNotification) {
             await reg.showNotification(item.title, notifOptions);
@@ -460,13 +510,17 @@ class NotificationEngine {
           }
         }
 
-        // Fallback to window Notification constructor
+        // Fallback to standard browser Notification constructor
         const n = new Notification(item.title, notifOptions);
         n.onclick = () => {
           window.focus();
           n.close();
           if (item.actionUrl) {
-            window.location.hash = item.actionUrl;
+            window.dispatchEvent(
+              new CustomEvent('comfort-notification-navigate', {
+                detail: { actionUrl: item.actionUrl },
+              })
+            );
           }
         };
       } catch (err) {
@@ -477,14 +531,14 @@ class NotificationEngine {
 
   /**
    * Update or set app badge count on the device app launcher icon
-   * Displays red notification counter on Android / Windows / PWA app icon
+   * Displays notification counter on Android / Windows / macOS / PWA app icon
    */
   public async updateBadge(count: number): Promise<void> {
     try {
       if (typeof navigator !== 'undefined') {
         if (count > 0 && 'setAppBadge' in navigator) {
           await (navigator as any).setAppBadge(count);
-        } else if ('clearAppBadge' in navigator) {
+        } else if (count <= 0 && 'clearAppBadge' in navigator) {
           await (navigator as any).clearAppBadge();
         }
       }

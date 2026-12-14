@@ -4,7 +4,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { useAuth } from '../../context/AuthContext';
 import { db as firestoreDb, auth } from '../../db/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { notificationService } from '../../services/notificationService';
 import {
   X,
   Bell,
@@ -22,6 +23,8 @@ import {
   SlidersHorizontal,
   Star,
   Heart,
+  Flag,
+  ShieldAlert,
 } from 'lucide-react';
 
 interface NotificationsDrawerProps {
@@ -40,8 +43,17 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   const { currentUser } = useAuth();
   const [selectedNotification, setSelectedNotification] = useState<NotificationItem | null>(null);
   const [tabFilter, setTabFilter] = useState<'all' | 'unread' | 'messages'>('all');
+  const [pushPermission, setPushPermission] = useState<NotificationPermission>(
+    notificationService.getPermissionStatus()
+  );
   const selectedNotifRef = useRef<NotificationItem | null>(null);
   selectedNotifRef.current = selectedNotification;
+
+  useEffect(() => {
+    if (isOpen) {
+      setPushPermission(notificationService.getPermissionStatus());
+    }
+  }, [isOpen]);
 
   const notifications: NotificationItem[] =
     useLiveQuery(
@@ -83,7 +95,13 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
 
   const clearAll = async () => {
     if (!currentUser || currentUser.id === 'guest_explorer') return;
+    const items = await db.notifications.where('userId').equals(currentUser.id).toArray();
     await db.notifications.where('userId').equals(currentUser.id).delete();
+    if (auth.currentUser) {
+      await Promise.allSettled(
+        items.map(item => deleteDoc(doc(firestoreDb, 'notifications', item.id)))
+      );
+    }
     setSelectedNotification(null);
   };
 
@@ -94,9 +112,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   const handleCloseDetail = async () => {
     const itemToMark = selectedNotifRef.current;
     if (itemToMark) {
-      // 1. Mark as read in local Dexie database
       await db.notifications.update(itemToMark.id, { read: true });
-      // 2. Persist read status to Firestore if user is authenticated
       try {
         if (currentUser && auth.currentUser && currentUser.id !== 'guest_explorer') {
           await updateDoc(doc(firestoreDb, 'notifications', itemToMark.id), {
@@ -118,6 +134,8 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         return <Heart className="w-4 h-4 text-rose-500 fill-rose-500" />;
       case 'property_offer':
         return <Sparkles className="w-4 h-4 text-teal-600" />;
+      case 'application_update':
+        return <FileText className="w-4 h-4 text-emerald-600" />;
       case 'rent_due':
         return <DollarSign className="w-4 h-4 text-amber-600" />;
       case 'roommate_match':
@@ -128,6 +146,10 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
         return <Wrench className="w-4 h-4 text-blue-600" />;
       case 'message':
         return <MessageSquare className="w-4 h-4 text-indigo-600" />;
+      case 'report_submitted':
+        return <Flag className="w-4 h-4 text-rose-600" />;
+      case 'account_status':
+        return <ShieldAlert className="w-4 h-4 text-amber-600" />;
       default:
         return <Bell className="w-4 h-4 text-emerald-600" />;
     }
@@ -140,7 +162,9 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
       case 'property_favorite':
         return 'Listing Saved';
       case 'property_offer':
-        return 'Property Offer';
+        return 'Property Request / Offer';
+      case 'application_update':
+        return 'Application / Enquiry';
       case 'rent_due':
         return 'Payment & Rent';
       case 'roommate_match':
@@ -148,11 +172,15 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
       case 'lease_expiry':
         return 'Lease Notice';
       case 'maintenance_update':
-        return 'Maintenance';
+        return 'Repair / Maintenance';
       case 'message':
         return 'In-App Message';
+      case 'report_submitted':
+        return 'Safety Report';
+      case 'account_status':
+        return 'Account Status';
       default:
-        return 'Rental Alert';
+        return 'Listing Alert';
     }
   };
 
@@ -238,6 +266,25 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
               <span>Messages ({messagesCount})</span>
             </button>
           </div>
+
+          {/* One-tap Enable Push Alerts Banner when browser permission is promptable */}
+          {pushPermission === 'default' && (
+            <div className="mt-2 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs">
+              <span className="text-emerald-900 font-semibold leading-snug">
+                Enable push notifications &amp; sound alerts for applications, requests, and repairs.
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await notificationService.requestPushPermission();
+                  setPushPermission(res);
+                }}
+                className="px-2.5 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-[11px] font-bold shrink-0 cursor-pointer"
+              >
+                Enable
+              </button>
+            </div>
+          )}
 
           {/* Quick Actions */}
           {notifications.length > 0 && (
@@ -436,19 +483,27 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
                       handleCloseDetail();
                       onSelectAction(url);
                     }}
-                    className={`w-full py-2.5 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer shadow-xs ${
-                      selectedNotification.type === 'property_offer'
-                        ? 'bg-teal-700 hover:bg-teal-800'
-                        : 'bg-emerald-700 hover:bg-emerald-800'
-                    }`}
-                  >
-                    <span>
-                      {selectedNotification.type === 'property_offer'
-                        ? 'Open in Property Owners Offers'
-                        : 'View in Chat / Reply'}
-                    </span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </button>
+                      className={`w-full py-2.5 text-white rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer shadow-xs ${
+                        selectedNotification.type === 'property_offer'
+                          ? 'bg-teal-700 hover:bg-teal-800'
+                          : selectedNotification.type === 'maintenance_update'
+                          ? 'bg-blue-700 hover:bg-blue-800'
+                          : 'bg-emerald-700 hover:bg-emerald-800'
+                      }`}
+                    >
+                      <span>
+                        {selectedNotification.type === 'property_offer'
+                          ? 'Open Property Requests & Offers'
+                          : selectedNotification.type === 'application_update'
+                          ? 'Open Applications'
+                          : selectedNotification.type === 'maintenance_update'
+                          ? 'Open Repair / Maintenance Ticket'
+                          : selectedNotification.type === 'message'
+                          ? 'View in Chat / Reply'
+                          : 'Open Section'}
+                      </span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </button>
                 )}
 
                 <button

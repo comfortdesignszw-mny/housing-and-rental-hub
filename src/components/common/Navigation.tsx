@@ -26,6 +26,24 @@ export const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange 
     [currentUser?.id]
   ) || 0;
 
+  const unreadManagementNotifsCount = useLiveQuery(
+    () =>
+      currentUser && !isGuest
+        ? db.notifications
+            .where('userId')
+            .equals(currentUser.id)
+            .filter(
+              n =>
+                !n.read &&
+                (n.type === 'application_update' ||
+                  n.type === 'property_offer' ||
+                  n.type === 'maintenance_update')
+            )
+            .count()
+        : Promise.resolve(0),
+    [currentUser?.id, isGuest]
+  ) || 0;
+
   const allTabs = [
     {
       id: 'listings' as NavTab,
@@ -43,7 +61,7 @@ export const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange 
       id: 'landlord' as NavTab,
       label: role === 'tenant' ? 'My Tenancy' : 'Listings Management',
       icon: Building2,
-      badge: null,
+      badge: unreadManagementNotifsCount > 0 ? unreadManagementNotifsCount : null,
     },
     {
       id: 'messages' as NavTab,

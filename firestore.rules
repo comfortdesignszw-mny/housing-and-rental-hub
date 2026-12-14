@@ -453,7 +453,40 @@ service cloud.firestore {
       );
     }
 
-    // 11. Maintenance Requests
+    // 11. Maintenance Requests (Every ticket must attach to a real property listing)
+    function isValidMaintenanceRequest(data) {
+      return data.keys().hasAll([
+          'id', 'propertyId', 'propertyName', 'landlordId', 'tenantId',
+          'category', 'title', 'description', 'urgency', 'status', 'reportedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'propertyId', 'propertyName', 'landlordId', 'tenantId', 'tenantName',
+          'category', 'title', 'description', 'urgency', 'status', 'reportedAt',
+          'resolvedAt', 'updatedAt', 'photos', 'estimatedCost', 'assignedTo'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.propertyId is string && data.propertyId.size() > 0 && data.propertyId.size() <= 128 &&
+        data.propertyName is string && data.propertyName.size() > 0 && data.propertyName.size() <= 150 &&
+        data.landlordId is string && data.landlordId.size() > 0 && data.landlordId.size() <= 128 &&
+        data.tenantId is string && data.tenantId.size() > 0 && data.tenantId.size() <= 128 &&
+        (!('tenantName' in data) || (data.tenantName is string && data.tenantName.size() <= 150)) &&
+        data.category in [
+          'Plumbing', 'Electrical', 'Damage Report', 'Security / Locks',
+          'Borehole / Water', 'Solar / Power', 'Roof / Ceiling', 'General Request',
+          'plumbing', 'electrical', 'structural', 'appliance', 'security', 'other'
+        ] &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 150 &&
+        data.description is string && data.description.size() > 0 && data.description.size() <= 3000 &&
+        data.urgency in ['low', 'medium', 'high', 'emergency'] &&
+        data.status in ['open', 'in_progress', 'resolved', 'closed'] &&
+        data.reportedAt is number &&
+        (!('resolvedAt' in data) || (data.resolvedAt is number)) &&
+        (!('updatedAt' in data) || (data.updatedAt is number)) &&
+        (!('estimatedCost' in data) || (data.estimatedCost is number && data.estimatedCost >= 0)) &&
+        (!('assignedTo' in data) || (data.assignedTo is string && data.assignedTo.size() <= 150)) &&
+        (!('photos' in data) || (data.photos is list && data.photos.size() <= 3));
+    }
+
     match /maintenanceRequests/{requestId} {
       allow read: if isSignedIn() && (
         resource.data.landlordId == request.auth.uid ||
@@ -461,35 +494,82 @@ service cloud.firestore {
         isAdmin()
       );
 
-      allow create: if isSignedIn() && isAccountActive() && isValidId(requestId) && (
-        incoming().tenantId == request.auth.uid ||
-        incoming().landlordId == request.auth.uid ||
-        isAdmin()
-      );
+      allow create: if isSignedIn() && isAccountActive() && isValidId(requestId) &&
+        isValidMaintenanceRequest(incoming()) &&
+        incoming().id == requestId &&
+        incoming().status == 'open' &&
+        exists(/databases/$(database)/documents/properties/$(incoming().propertyId)) &&
+        get(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.landlordId == incoming().landlordId &&
+        (
+          incoming().tenantId == request.auth.uid ||
+          incoming().landlordId == request.auth.uid ||
+          isAdmin()
+        );
 
       allow update: if isSignedIn() && isValidId(requestId) && (
         isAdmin() ||
-        (existing().landlordId == request.auth.uid && incoming().landlordId == existing().landlordId) ||
-        (existing().tenantId == request.auth.uid && incoming().tenantId == existing().tenantId)
+        (
+          isAccountActive() &&
+          existing().landlordId == request.auth.uid &&
+          isValidMaintenanceRequest(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().propertyId == existing().propertyId &&
+          incoming().landlordId == existing().landlordId &&
+          incoming().tenantId == existing().tenantId &&
+          incoming().reportedAt == existing().reportedAt
+        ) ||
+        (
+          isAccountActive() &&
+          existing().tenantId == request.auth.uid &&
+          existing().status == 'open' &&
+          isValidMaintenanceRequest(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().propertyId == existing().propertyId &&
+          incoming().landlordId == existing().landlordId &&
+          incoming().tenantId == existing().tenantId &&
+          incoming().reportedAt == existing().reportedAt &&
+          incoming().status == existing().status
+        )
       );
 
       allow delete: if isAdmin() || (isSignedIn() && existing().landlordId == request.auth.uid);
     }
 
     // 12. Notifications
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'message', 'type', 'read', 'timestamp']) &&
+        data.keys().hasOnly(['id', 'userId', 'title', 'message', 'type', 'read', 'timestamp', 'actionUrl']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.userId is string && data.userId.size() > 0 && data.userId.size() <= 128 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 150 &&
+        data.message is string && data.message.size() > 0 && data.message.size() <= 1000 &&
+        data.type is string && data.type.size() > 0 && data.type.size() <= 50 &&
+        data.read is bool &&
+        data.timestamp is number &&
+        (!('actionUrl' in data) || (data.actionUrl is string && data.actionUrl.size() <= 250));
+    }
+
     match /notifications/{notificationId} {
       allow read: if isSignedIn() && (
         resource.data.userId == request.auth.uid ||
         isAdmin()
       );
 
-      allow create: if isSignedIn() && isValidId(notificationId) &&
-        incoming().keys().hasAll(['id', 'userId', 'title', 'message', 'type', 'read', 'timestamp']) &&
+      allow create: if isSignedIn() && isAccountActive() && isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
         incoming().id == notificationId &&
-        incoming().userId is string &&
         incoming().read == false;
 
-      allow update, delete: if isSignedIn() && (
+      allow update: if isSignedIn() && isValidId(notificationId) && (
+        isAdmin() ||
+        (
+          existing().userId == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['read']) &&
+          incoming().read is bool
+        )
+      );
+
+      allow delete: if isSignedIn() && (
         resource.data.userId == request.auth.uid ||
         isAdmin()
       );

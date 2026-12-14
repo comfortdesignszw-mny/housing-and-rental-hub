@@ -201,8 +201,8 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
         console.warn('Could not increment offers count online:', incErr);
       }
 
-      // 4. Send in-app notification to the tenant
-      const notifId = `notif_${Date.now()}`;
+      // 4. Send in-app notification to the tenant who posted the Property Needed request
+      const notifId = `notif_offer_${offerId}`;
       const tenantNotification = {
         id: notifId,
         userId: propertyNeeded.tenantId,
@@ -214,17 +214,25 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
         actionUrl: `landlord?tab=offers&offerId=${offerId}`,
       };
 
-      await db.notifications.put(tenantNotification);
-      if (auth.currentUser) {
-        try {
-          await setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(tenantNotification));
-        } catch (notifErr) {
-          console.warn('Could not post offer notification to Firestore online:', notifErr);
-        }
+      const cleanNotif = sanitizeForFirestore(tenantNotification);
+      if (propertyNeeded.tenantId === landlordId) {
+        await db.notifications.put(cleanNotif);
+        notificationService.dispatchNotification({
+          ...cleanNotif,
+          dedupeKey: `offer_${offerId}`,
+        });
       }
 
-      // Dispatch alert with sound, wake device & top bar tile
-      notificationService.dispatchNotification(tenantNotification);
+      if (auth.currentUser && navigator.onLine) {
+        try {
+          await setDoc(doc(firestoreDb, 'notifications', notifId), cleanNotif);
+        } catch (notifErr) {
+          console.warn('Could not post offer notification to Firestore online, enqueued:', notifErr);
+          await offlineSyncService.enqueueAction('send_notification', cleanNotif);
+        }
+      } else {
+        await offlineSyncService.enqueueAction('send_notification', cleanNotif);
+      }
 
       setSentSuccess(true);
       if (onOfferSent) {

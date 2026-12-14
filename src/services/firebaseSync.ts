@@ -24,6 +24,7 @@ import {
   PropertyOffer,
   ClassifiedAd,
   ListingReport,
+  MaintenanceRequest,
 } from '../types';
 import { notificationService } from './notificationService';
 
@@ -332,6 +333,7 @@ class FirebaseSyncService {
       this.userUnsubscribers.push(unsubSentMsgs);
 
       // 3. Rental Applications Listener (as applicant)
+      let isInitialApplicantApps = true;
       const appsPath = 'applications';
       const unsubApplicant = onSnapshot(
         query(collection(firestoreDb, appsPath), where('applicantId', '==', userId)),
@@ -340,9 +342,29 @@ class FirebaseSyncService {
           snapshot.forEach(docSnap => {
             apps.push(docSnap.data() as RentalApplication);
           });
+          snapshot.docChanges().forEach(async change => {
+            if (change.type === 'removed') {
+              await dexieDb.applications.delete(change.doc.id);
+            } else if (change.type === 'modified' && !isInitialApplicantApps) {
+              const app = change.doc.data() as RentalApplication;
+              if (app.status === 'approved' || app.status === 'rejected') {
+                notificationService.dispatchNotification({
+                  id: `app_upd_${app.id}_${app.status}`,
+                  dedupeKey: `app_upd_${app.id}_${app.status}`,
+                  userId,
+                  title: `Application ${app.status === 'approved' ? 'Approved!' : 'Updated'}: ${app.propertyName}`,
+                  message: `Your rental/enquiry application for "${app.propertyName}" was ${app.status}.`,
+                  type: 'application_update',
+                  actionUrl: `listings?propertyId=${app.propertyId}`,
+                  timestamp: Date.now(),
+                });
+              }
+            }
+          });
           if (apps.length > 0) {
             await dexieDb.applications.bulkPut(apps);
           }
+          isInitialApplicantApps = false;
         },
         error => {
           this.handleListenerError(error, appsPath, true);
@@ -359,6 +381,11 @@ class FirebaseSyncService {
           snapshot.forEach(docSnap => {
             apps.push(docSnap.data() as RentalApplication);
           });
+          snapshot.docChanges().forEach(async change => {
+            if (change.type === 'removed') {
+              await dexieDb.applications.delete(change.doc.id);
+            }
+          });
           if (apps.length > 0) {
             await dexieDb.applications.bulkPut(apps);
           }
@@ -367,14 +394,18 @@ class FirebaseSyncService {
             snapshot.docChanges().forEach(change => {
               if (change.type === 'added') {
                 const app = change.doc.data() as RentalApplication;
-                notificationService.dispatchNotification({
-                  id: app.id,
-                  title: `New Rental Application for ${app.propertyName}`,
-                  message: `${app.applicantName} applied for "${app.propertyName}". Proposed move-in: ${app.proposedMoveInDate}.`,
-                  type: 'application_update',
-                  actionUrl: 'landlord',
-                  timestamp: app.appliedAt,
-                });
+                if (app.applicantId !== userId) {
+                  notificationService.dispatchNotification({
+                    id: app.id,
+                    dedupeKey: `app_${app.id}`,
+                    userId,
+                    title: `New Application for ${app.propertyName}`,
+                    message: `${app.applicantName} applied for "${app.propertyName}". Proposed date: ${app.proposedMoveInDate}.`,
+                    type: 'application_update',
+                    actionUrl: 'landlord?tab=applications',
+                    timestamp: app.appliedAt,
+                  });
+                }
               }
             });
           }
@@ -396,6 +427,11 @@ class FirebaseSyncService {
           snapshot.forEach(docSnap => {
             notifs.push(docSnap.data() as NotificationItem);
           });
+          snapshot.docChanges().forEach(async change => {
+            if (change.type === 'removed') {
+              await dexieDb.notifications.delete(change.doc.id);
+            }
+          });
           if (notifs.length > 0) {
             await dexieDb.notifications.bulkPut(notifs);
           }
@@ -405,8 +441,11 @@ class FirebaseSyncService {
               if (change.type === 'added') {
                 const notif = change.doc.data() as NotificationItem;
                 if (!notif.read) {
+                  const dedupeKey = notif.id.startsWith('notif_') ? notif.id.slice(6) : notif.id;
                   notificationService.dispatchNotification({
                     id: notif.id,
+                    dedupeKey,
+                    userId: notif.userId,
                     title: notif.title,
                     message: notif.message,
                     type: notif.type,
@@ -440,14 +479,18 @@ class FirebaseSyncService {
               await dexieDb.propertyOffers.delete(change.doc.id);
             } else if (change.type === 'added' && !isInitialOffersLoad) {
               const offer = change.doc.data() as PropertyOffer;
-              notificationService.dispatchNotification({
-                id: offer.id,
-                title: `New Property Offer: ${offer.propertyName}`,
-                message: `${offer.landlordName} sent an offer for ${offer.propertyType} ($${offer.rentUsd}/mo in ${offer.location}).`,
-                type: 'property_offer',
-                actionUrl: `landlord?tab=offers&offerId=${offer.id}`,
-                timestamp: offer.createdAt,
-              });
+              if (offer.landlordId !== userId) {
+                notificationService.dispatchNotification({
+                  id: offer.id,
+                  dedupeKey: `offer_${offer.id}`,
+                  userId,
+                  title: `New Property Offer: ${offer.propertyName}`,
+                  message: `${offer.landlordName} sent an offer for ${offer.propertyType} ($${offer.rentUsd}/mo in ${offer.location}).`,
+                  type: 'property_offer',
+                  actionUrl: `landlord?tab=offers&offerId=${offer.id}`,
+                  timestamp: offer.createdAt,
+                });
+              }
             }
           });
           if (offers.length > 0) {
@@ -462,6 +505,7 @@ class FirebaseSyncService {
       this.userUnsubscribers.push(unsubTenantOffers);
 
       // 7. Property Offers Listener (where user is landlord/agent sender)
+      let isInitialLandlordOffers = true;
       const unsubLandlordOffers = onSnapshot(
         query(collection(firestoreDb, offersPath), where('landlordId', '==', userId)),
         async snapshot => {
@@ -472,17 +516,110 @@ class FirebaseSyncService {
           snapshot.docChanges().forEach(async change => {
             if (change.type === 'removed') {
               await dexieDb.propertyOffers.delete(change.doc.id);
+            } else if (change.type === 'modified' && !isInitialLandlordOffers) {
+              const offer = change.doc.data() as PropertyOffer;
+              if (offer.status === 'accepted' || offer.status === 'declined') {
+                notificationService.dispatchNotification({
+                  id: `offer_reply_${offer.id}_${offer.status}`,
+                  dedupeKey: `offer_reply_${offer.id}_${offer.status}`,
+                  userId,
+                  title: `Property Offer ${offer.status === 'accepted' ? 'Accepted!' : 'Declined'}: ${offer.propertyName}`,
+                  message: `${offer.tenantName || 'A tenant'} ${offer.status} your offer for "${offer.propertyName}" ($${offer.rentUsd}/mo).`,
+                  type: 'property_offer',
+                  actionUrl: `landlord?tab=property_offers&offerId=${offer.id}`,
+                  timestamp: Date.now(),
+                });
+              }
             }
           });
           if (offers.length > 0) {
             await dexieDb.propertyOffers.bulkPut(offers);
           }
+          isInitialLandlordOffers = false;
         },
         error => {
           this.handleListenerError(error, offersPath, true);
         }
       );
       this.userUnsubscribers.push(unsubLandlordOffers);
+
+      // 7b. Maintenance / Repair Tickets Listeners (Property Owner & Tenant Reporter)
+      const maintenancePath = 'maintenanceRequests';
+      let isInitialLandlordMaint = true;
+      const unsubLandlordMaint = onSnapshot(
+        query(collection(firestoreDb, maintenancePath), where('landlordId', '==', userId)),
+        async snapshot => {
+          const tickets: MaintenanceRequest[] = [];
+          snapshot.forEach(docSnap => {
+            tickets.push(docSnap.data() as MaintenanceRequest);
+          });
+          snapshot.docChanges().forEach(async change => {
+            if (change.type === 'removed') {
+              await dexieDb.maintenanceRequests.delete(change.doc.id);
+            } else if (change.type === 'added' && !isInitialLandlordMaint) {
+              const ticket = change.doc.data() as MaintenanceRequest;
+              if (ticket.tenantId !== userId) {
+                notificationService.dispatchNotification({
+                  id: ticket.id,
+                  dedupeKey: `maint_${ticket.id}`,
+                  userId,
+                  title: `New Repair Ticket: ${ticket.propertyName}`,
+                  message: `[${(ticket.urgency || 'medium').toUpperCase()}] ${ticket.title} reported for "${ticket.propertyName}".`,
+                  type: 'maintenance_update',
+                  actionUrl: 'landlord?tab=maintenance',
+                  timestamp: ticket.reportedAt,
+                });
+              }
+            }
+          });
+          if (tickets.length > 0) {
+            await dexieDb.maintenanceRequests.bulkPut(tickets);
+          }
+          isInitialLandlordMaint = false;
+        },
+        error => {
+          this.handleListenerError(error, maintenancePath, true);
+        }
+      );
+      this.userUnsubscribers.push(unsubLandlordMaint);
+
+      let isInitialTenantMaint = true;
+      const unsubTenantMaint = onSnapshot(
+        query(collection(firestoreDb, maintenancePath), where('tenantId', '==', userId)),
+        async snapshot => {
+          const tickets: MaintenanceRequest[] = [];
+          snapshot.forEach(docSnap => {
+            tickets.push(docSnap.data() as MaintenanceRequest);
+          });
+          snapshot.docChanges().forEach(async change => {
+            if (change.type === 'removed') {
+              await dexieDb.maintenanceRequests.delete(change.doc.id);
+            } else if (change.type === 'modified' && !isInitialTenantMaint) {
+              const ticket = change.doc.data() as MaintenanceRequest;
+              if (ticket.landlordId !== userId) {
+                notificationService.dispatchNotification({
+                  id: `maint_upd_${ticket.id}_${ticket.status}`,
+                  dedupeKey: `maint_upd_${ticket.id}_${ticket.status}`,
+                  userId,
+                  title: `Repair ${ticket.status.replace('_', ' ').toUpperCase()}: ${ticket.propertyName}`,
+                  message: `Your ticket "${ticket.title}" for "${ticket.propertyName}" is now ${ticket.status.replace('_', ' ')}.`,
+                  type: 'maintenance_update',
+                  actionUrl: 'landlord?tab=maintenance',
+                  timestamp: ticket.updatedAt || ticket.resolvedAt || Date.now(),
+                });
+              }
+            }
+          });
+          if (tickets.length > 0) {
+            await dexieDb.maintenanceRequests.bulkPut(tickets);
+          }
+          isInitialTenantMaint = false;
+        },
+        error => {
+          this.handleListenerError(error, maintenancePath, true);
+        }
+      );
+      this.userUnsubscribers.push(unsubTenantMaint);
 
       // 8. Admin-only listeners: Registered Users, All Classified Ads (including drafts), & Safety Reports
       if (isAdmin) {
@@ -610,6 +747,8 @@ class FirebaseSyncService {
         return payload.landlordId === currentUid;
       case 'submit_report':
         return payload.reporterId === currentUid;
+      case 'send_notification':
+        return Boolean(payload.id && payload.userId);
       case 'save_classified_ad':
       case 'delete_classified_ad':
         return true; // guarded by Firestore isAdmin()
@@ -714,6 +853,11 @@ class FirebaseSyncService {
             const report = sanitizeForFirestore(item.payload as ListingReport);
             if (report && report.id) {
               await setDoc(doc(firestoreDb, 'reports', report.id), report);
+            }
+          } else if (item.actionType === 'send_notification') {
+            const notif = sanitizeForFirestore(item.payload as NotificationItem);
+            if (notif && notif.id) {
+              await setDoc(doc(firestoreDb, 'notifications', notif.id), notif, { merge: true });
             }
           }
 

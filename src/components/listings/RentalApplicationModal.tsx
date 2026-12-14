@@ -212,7 +212,7 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
     }
 
     // 3. Create real-time in-app notification for the landlord / seller
-    const notifId = `notif_${Date.now()}`;
+    const notifId = `notif_app_${newApplication.id}`;
     const landlordNotification: NotificationItem = {
       id: notifId,
       userId: property.landlordId,
@@ -223,21 +223,31 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
       type: 'application_update',
       read: false,
       timestamp: Date.now(),
-      actionUrl: 'landlord',
+      actionUrl: 'landlord?tab=applications',
     };
 
-    // Save locally to IndexedDB notifications table
-    await db.notifications.put(landlordNotification);
+    const cleanNotif = sanitizeForFirestore(landlordNotification);
 
-    // Persist in-app notification to Firestore so the recipient's device receives real-time alert
-    try {
-      await setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(landlordNotification));
-    } catch (notifErr) {
-      console.warn('Could not post notification to Firestore:', notifErr);
+    // Only dispatch & store locally on this device if the current user is also the recipient owner
+    if (property.landlordId === applicantId) {
+      await db.notifications.put(cleanNotif);
+      notificationService.dispatchNotification({
+        ...cleanNotif,
+        dedupeKey: `app_${newApplication.id}`,
+      });
     }
 
-    // Trigger audible notification, wake device & top bar tile
-    notificationService.dispatchNotification(landlordNotification);
+    // Persist in-app notification to Firestore so the recipient's device receives push alert, sound & badge counter
+    if (auth.currentUser && navigator.onLine) {
+      try {
+        await setDoc(doc(firestoreDb, 'notifications', notifId), cleanNotif);
+      } catch (notifErr) {
+        console.warn('Could not post notification to Firestore online, enqueued:', notifErr);
+        await offlineSyncService.enqueueAction('send_notification', cleanNotif);
+      }
+    } else {
+      await offlineSyncService.enqueueAction('send_notification', cleanNotif);
+    }
 
     // 4. Format WhatsApp message with full details
     let waText = '';

@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { PropertyOffer, PropertyNeeded } from '../../types';
+import { PropertyOffer, PropertyNeeded, NotificationItem } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../db/db';
-import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
-import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
+import { doc, updateDoc, deleteDoc, setDoc } from 'firebase/firestore';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { offlineSyncService } from '../../services/offlineSync';
 import {
   Building2,
   DollarSign,
@@ -93,9 +94,36 @@ export const TenantOffersSection: React.FC<TenantOffersSectionProps> = ({
     try {
       await db.propertyOffers.update(offer.id, { status: newStatus });
       await updateDoc(doc(firestoreDb, 'propertyOffers', offer.id), { status: newStatus });
+
+      const now = Date.now();
+      const notifId = `notif_offer_reply_${offer.id}_${newStatus}`;
+      const ownerNotification: NotificationItem = {
+        id: notifId,
+        userId: offer.landlordId,
+        title:
+          newStatus === 'accepted'
+            ? `Offer Accepted: ${offer.propertyName}`
+            : `Offer Declined: ${offer.propertyName}`,
+        message: `${offer.tenantName || currentUser?.name || 'Tenant'} ${newStatus} your offer for "${offer.propertyName}" ($${offer.rentUsd}/mo in ${offer.location}).`,
+        type: 'property_offer',
+        read: false,
+        timestamp: now,
+        actionUrl: `landlord?tab=property_offers&offerId=${offer.id}`,
+      };
+      const cleanNotif = sanitizeForFirestore(ownerNotification);
+      if (auth.currentUser && navigator.onLine) {
+        try {
+          await setDoc(doc(firestoreDb, 'notifications', notifId), cleanNotif);
+        } catch {
+          await offlineSyncService.enqueueAction('send_notification', cleanNotif);
+        }
+      } else {
+        await offlineSyncService.enqueueAction('send_notification', cleanNotif);
+      }
+
       showNotice(
         newStatus === 'accepted'
-          ? `Offer for "${offer.propertyName}" accepted! Message the owner on WhatsApp to finalize viewing.`
+          ? `Offer for "${offer.propertyName}" accepted! Owner has been notified.`
           : `Offer declined.`
       );
     } catch (e) {

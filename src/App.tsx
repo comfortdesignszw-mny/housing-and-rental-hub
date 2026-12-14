@@ -144,8 +144,16 @@ function MainAppContent() {
     }
   };
 
-  // Service worker background notification click listener
+  // Service worker & native browser notification click listener
   useEffect(() => {
+    const onCustomNavigate = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      if (detail?.actionUrl) {
+        handleNotificationSelectAction(detail.actionUrl);
+      }
+    };
+    window.addEventListener('comfort-notification-navigate', onCustomNavigate);
+
     if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
       const handler = (event: MessageEvent) => {
         if (event.data?.type === 'NOTIFICATION_CLICKED' && event.data?.actionUrl) {
@@ -153,8 +161,15 @@ function MainAppContent() {
         }
       };
       navigator.serviceWorker.addEventListener('message', handler);
-      return () => navigator.serviceWorker.removeEventListener('message', handler);
+      return () => {
+        window.removeEventListener('comfort-notification-navigate', onCustomNavigate);
+        navigator.serviceWorker.removeEventListener('message', handler);
+      };
     }
+
+    return () => {
+      window.removeEventListener('comfort-notification-navigate', onCustomNavigate);
+    };
   }, []);
 
   return (

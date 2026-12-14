@@ -1,9 +1,6 @@
 // Background Service Worker notification handling for Comfort Property Listings
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  if (self.navigator && 'clearAppBadge' in self.navigator) {
-    self.navigator.clearAppBadge().catch(() => {});
-  }
   const data = event.notification.data || {};
   const targetUrl = data.actionUrl || '/';
 
@@ -23,15 +20,16 @@ self.addEventListener('notificationclick', (event) => {
 });
 
 self.addEventListener('push', (event) => {
-  if (self.navigator && 'setAppBadge' in self.navigator) {
-    self.navigator.setAppBadge().catch(() => {});
-  }
   if (!event.data) return;
   try {
     const payload = event.data.json();
+    if (self.navigator && 'setAppBadge' in self.navigator) {
+      const badgeVal = typeof payload.badgeCount === 'number' && payload.badgeCount > 0 ? payload.badgeCount : 1;
+      self.navigator.setAppBadge(badgeVal).catch(() => {});
+    }
     const title = payload.title || 'Comfort Property Listings Alert';
     const options = {
-      body: payload.message || payload.body || 'New rental alert for you.',
+      body: payload.message || payload.body || 'New alert for you on Comfort Property Listings.',
       icon: '/pwa-192x192.png',
       badge: '/pwa-192x192.png',
       vibrate: payload.silent ? [] : [300, 150, 300, 150, 450],

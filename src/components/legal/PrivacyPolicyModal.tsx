@@ -58,7 +58,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
                 <strong>Tenant Demands &amp; Roommate Profiles:</strong> Room preferences, budgets, target suburbs, move-in dates, and lifestyle preferences.
               </li>
               <li>
-                <strong>Tenancy, Application &amp; Encrypted Messaging Records:</strong> Rental applications, digital rent receipts, lease records, maintenance requests, and end-to-end encrypted direct chat messages.
+                <strong>Tenancy, Application &amp; Encrypted Messaging Records:</strong> Rental/sale applications, digital rent receipts, lease records, property-attached repair and maintenance tickets (linked to a specific listing ID and property owner), and end-to-end encrypted direct chat messages.
               </li>
               <li>
                 <strong>Listing Safety Reports:</strong> When you report a listing (fake/scam, copyright violation, nudity, sexual harassment, incitement of public unrest, or other specified reason), we record the report category, your written explanation, target listing/owner ID, and your reporter identity strictly for Administrator safety review.
@@ -77,7 +77,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
             <ul className="list-disc pl-5 space-y-1">
               <li>To connect property seekers with verified landlords, property managers, and registered agents across Zimbabwe.</li>
               <li>To generate direct WhatsApp, call, and encrypted in-app message links for signed-in users engaging with a listing or request.</li>
-              <li>To deliver real-time alerts for property ratings, favorites, rental applications, property offers, messages, and moderation updates according to your device notification preferences.</li>
+              <li>To deliver real-time push alerts, audible chimes, notification-area icons, and unread app icon badge counters for listing applications, Properties Needed offers and replies, property-attached repair/maintenance tickets, ratings, favorites, messages, and moderation updates synced across your devices.</li>
               <li>To verify accounts, prevent automated abuse via Firebase App Check, and investigate user-submitted listing safety reports.</li>
             </ul>
             <p className="font-semibold text-slate-900">
@@ -170,10 +170,10 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
 
           <section className="space-y-2">
             <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>9. Notification Preferences &amp; Unsubscribe Rights</span>
+              <span>9. Notification Preferences, Badge Counters &amp; Unsubscribe Rights</span>
             </h4>
             <p>
-              You control push notifications, custom sounds, silent mode, wake-device alerts, top-bar notification tiles, badge counters, and WhatsApp/Email alert subscriptions inside Notification Settings and Profile Settings at any time.
+              You control push notifications, custom alert chimes, silent mode, wake-device alerts, top-bar notification tiles, cumulative unread app icon badge counters, and WhatsApp/Email alert subscriptions inside Notification Settings and Profile Settings at any time. Clearing notifications removes them from your local device and cloud notification inbox and resets the app icon counter.
             </p>
           </section>
 

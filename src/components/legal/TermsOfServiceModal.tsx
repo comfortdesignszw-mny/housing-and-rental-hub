@@ -218,10 +218,10 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
 
           <section className="space-y-2">
             <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>12. Push Notifications, Wake Alerts, Sound &amp; Accessibility Controls</span>
+              <span>12. Push Notifications, Sound Alerts, App Icon Badges &amp; Property Maintenance Tickets</span>
             </h4>
             <p>
-              Push alerts, sound tones, device wake/vibration, top-bar notification tiles, and unread app icon badges may trigger on direct messages, property ratings, favorites, applications, offers, and moderation updates. Users maintain full control in <strong>Notification Settings</strong> and Profile Settings to switch between silent mode, custom alert sounds, wake-device alerts, top-bar tiles, or unsubscribe from WhatsApp/Email alerts at any time. All pages and listing photo viewers support standard pinch-to-zoom accessibility.
+              Real-time push alerts, audible alert chimes, notification-area icons, top-bar notification tiles, device wake/vibration, and cumulative unread counters on the Comfort Property Listings app icon trigger automatically for incoming property applications or buyer enquiries, &quot;Properties Needed&quot; offers and acceptance/decline replies, property-attached repair/maintenance tickets and status updates, direct messages, property ratings, favorites, and moderation updates. Every repair or maintenance ticket submitted on the Platform must be linked to a verified property listing and is synchronized securely with Cloud Firestore for both the reporter and listing owner. Users maintain full control in <strong>Notification Settings</strong> and Profile Settings to switch between silent mode, custom alert sounds, wake-device alerts, top-bar tiles, or unsubscribe from WhatsApp/Email alerts at any time. All pages and listing photo viewers support standard pinch-to-zoom accessibility.
             </p>
           </section>
 
