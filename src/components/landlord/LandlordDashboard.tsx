@@ -13,6 +13,7 @@ import { MaintenanceTracker } from './MaintenanceTracker';
 import { CreateListingModal } from '../listings/CreateListingModal';
 import { PropertyDetails } from '../listings/PropertyDetails';
 import { TenantOffersSection } from '../tenants/TenantOffersSection';
+import { ClassifiedAdsManager } from '../admin/ClassifiedAdsManager';
 import {
   Building2,
   Users,
@@ -58,7 +59,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
   const isTenant = role === 'tenant';
 
   const [activeSubTab, setActiveSubTab] = useState<
-    'overview' | 'properties' | 'applications' | 'tenants' | 'rent' | 'leases' | 'maintenance' | 'property_offers'
+    'overview' | 'properties' | 'applications' | 'tenants' | 'rent' | 'leases' | 'maintenance' | 'property_offers' | 'classified_ads'
   >(() => {
     if (initialSubTab === 'offers' || initialSubTab === 'property_offers') return 'property_offers';
     if (role === 'tenant') return 'property_offers';
@@ -537,9 +538,24 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
             <span>Tenant Demands & Offers</span>
           </button>
         )}
+
+        {(currentUser?.email === 'comfort.designszw@gmail.com' || currentUser?.role === 'admin') && (
+          <button
+            onClick={() => setActiveSubTab('classified_ads')}
+            className={`flex-1 min-w-[140px] py-2 text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center gap-1.5 ${
+              activeSubTab === 'classified_ads'
+                ? 'bg-emerald-700 text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <span>Classified & Promo Ads</span>
+          </button>
+        )}
       </div>
 
       {/* Subtab Contents */}
+      {activeSubTab === 'classified_ads' && <ClassifiedAdsManager />}
+
       {activeSubTab === 'overview' && (
         <div className="space-y-4">
           {/* Quick Properties Overview */}

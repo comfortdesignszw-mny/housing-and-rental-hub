@@ -448,5 +448,25 @@ service cloud.firestore {
         existing().landlordId.matches('^(user_|guest_|landlord_|agent_).*')
       );
     }
+
+    // 16. Classified Ads & Promotional Banners
+    function isValidClassifiedAd(data) {
+      return data.keys().hasAll(['id', 'adminId', 'title', 'description', 'imageUrl', 'contactName', 'contactPhone', 'category', 'active', 'createdAt']) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.adminId is string && data.adminId.size() <= 128 &&
+        data.title is string && data.title.size() <= 150 &&
+        data.description is string && data.description.size() <= 5000 &&
+        data.imageUrl is string && data.imageUrl.size() <= 500000 &&
+        data.contactName is string && data.contactName.size() <= 100 &&
+        data.contactPhone is string && data.contactPhone.size() <= 50 &&
+        data.category in ['promotional', 'classified'] &&
+        data.active is bool &&
+        data.createdAt is number;
+    }
+
+    match /classifiedAds/{adId} {
+      allow get, list: if true;
+      allow create, update, delete: if isAdmin() && isValidId(adId) && isValidClassifiedAd(incoming());
+    }
   }
 }

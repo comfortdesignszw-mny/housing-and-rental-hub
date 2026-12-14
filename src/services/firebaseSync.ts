@@ -23,6 +23,7 @@ import {
   User,
   PropertyNeeded,
   PropertyOffer,
+  ClassifiedAd,
 } from '../types';
 import { notificationService } from './notificationService';
 
@@ -43,10 +44,11 @@ class FirebaseSyncService {
 
     // Fast initial population from Firestore into IndexedDB cache
     try {
-      const [propSnap, roomSnap, neededSnap] = await Promise.allSettled([
+      const [propSnap, roomSnap, neededSnap, adSnap] = await Promise.allSettled([
         getDocs(query(collection(firestoreDb, 'properties'), limit(200))),
         getDocs(query(collection(firestoreDb, 'roommateProfiles'), limit(200))),
         getDocs(query(collection(firestoreDb, 'propertiesNeeded'), limit(200))),
+        getDocs(query(collection(firestoreDb, 'classifiedAds'), limit(200))),
       ]);
 
       if (propSnap.status === 'fulfilled' && !propSnap.value.empty) {
@@ -65,6 +67,12 @@ class FirebaseSyncService {
         const neededList: PropertyNeeded[] = [];
         neededSnap.value.forEach(d => neededList.push(d.data() as PropertyNeeded));
         await dexieDb.propertiesNeeded.bulkPut(neededList);
+      }
+
+      if (adSnap.status === 'fulfilled' && !adSnap.value.empty) {
+        const adsList: ClassifiedAd[] = [];
+        adSnap.value.forEach(d => adsList.push(d.data() as ClassifiedAd));
+        await dexieDb.classifiedAds.bulkPut(adsList);
       }
 
       // Purge any stuck queue items with permission errors from previous runs
@@ -172,6 +180,36 @@ class FirebaseSyncService {
       }
     );
     this.publicUnsubscribers.push(unsubNeeded);
+
+    // 4. Real-time Classified Ads & Promotional Banners Listener
+    const adsPath = 'classifiedAds';
+    const unsubAds = onSnapshot(
+      collection(firestoreDb, adsPath),
+      async snapshot => {
+        try {
+          const ads: ClassifiedAd[] = [];
+          snapshot.forEach(docSnap => {
+            ads.push(docSnap.data() as ClassifiedAd);
+          });
+
+          snapshot.docChanges().forEach(async change => {
+            if (change.type === 'removed') {
+              await dexieDb.classifiedAds.delete(change.doc.id);
+            }
+          });
+
+          if (ads.length > 0) {
+            await dexieDb.classifiedAds.bulkPut(ads);
+          }
+        } catch (syncErr) {
+          console.error('ClassifiedAds sync error:', syncErr);
+        }
+      },
+      error => {
+        handleFirestoreError(error, OperationType.LIST, adsPath);
+      }
+    );
+    this.publicUnsubscribers.push(unsubAds);
   }
 
   /**
@@ -488,6 +526,16 @@ class FirebaseSyncService {
             const offer = sanitizeForFirestore(item.payload as PropertyOffer);
             if (offer && offer.id) {
               await setDoc(doc(firestoreDb, 'propertyOffers', offer.id), offer, { merge: true });
+            }
+          } else if (item.actionType === 'save_classified_ad') {
+            const ad = sanitizeForFirestore(item.payload as ClassifiedAd);
+            if (ad && ad.id) {
+              await setDoc(doc(firestoreDb, 'classifiedAds', ad.id), ad, { merge: true });
+            }
+          } else if (item.actionType === 'delete_classified_ad') {
+            const id = item.payload?.id;
+            if (id) {
+              await deleteDoc(doc(firestoreDb, 'classifiedAds', id));
             }
           }
 

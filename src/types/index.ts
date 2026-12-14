@@ -388,6 +388,21 @@ export interface NotificationItem {
   actionUrl?: string;
 }
 
+export interface ClassifiedAd {
+  id: string;
+  adminId: string;
+  title: string;
+  description: string;
+  imageUrl: string;
+  contactName: string;
+  contactPhone: string;
+  contactEmail?: string;
+  whatsappNumber?: string;
+  category: 'promotional' | 'classified';
+  active: boolean;
+  createdAt: number;
+}
+
 export interface OfflineQueueItem {
   id: string;
   actionType:
@@ -401,10 +416,13 @@ export interface OfflineQueueItem {
     | 'submit_application'
     | 'submit_maintenance'
     | 'record_payment'
-    | 'update_maintenance_status';
+    | 'update_maintenance_status'
+    | 'save_classified_ad'
+    | 'delete_classified_ad';
   payload: any;
   status: 'pending' | 'syncing' | 'synced' | 'failed';
   createdAt: number;
   retryCount: number;
   errorMessage?: string;
 }
+

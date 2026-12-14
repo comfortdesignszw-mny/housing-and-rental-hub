@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ZIMBABWE_PROVINCES, getAllCitiesAndTowns } from '../../data/zimbabweLocations';
+import { PromotionalCarousel } from '../common/PromotionalCarousel';
 
 interface PropertyListProps {
   onOpenCreateListing: () => void;
@@ -350,6 +351,9 @@ export const PropertyList: React.FC<PropertyListProps> = ({
 
   return (
     <div className="max-w-6xl mx-auto px-3 sm:px-4 py-4 space-y-4">
+      {/* Cinematic Promotional Ads Carousel Banner */}
+      <PromotionalCarousel />
+
       {/* Toast Notice */}
       {toastMessage && (
         <div className="bg-slate-900 text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-md flex items-center justify-between animate-in fade-in duration-150">
