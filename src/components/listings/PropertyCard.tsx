@@ -25,7 +25,7 @@ import { recordPropertyView } from '../../services/statsService';
 import { ShareModal } from '../common/ShareModal';
 import { NotificationItem } from '../../types';
 import { doc, setDoc } from 'firebase/firestore';
-import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
+import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { notificationService } from '../../services/notificationService';
 
 interface PropertyCardProps {
@@ -45,14 +45,14 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
   onMessageOwner,
   isCompared,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isGuest } = useAuth();
   const [imgLoaded, setImgLoaded] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
 
   // Check if saved
   const isSaved = useLiveQuery(
     async () => {
-      if (!currentUser) return false;
+      if (!currentUser || isGuest) return false;
       const record = await db.savedProperties
         .where('userId')
         .equals(currentUser.id)
@@ -60,12 +60,12 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
         .first();
       return !!record;
     },
-    [currentUser?.id, property.id]
+    [currentUser?.id, isGuest, property.id]
   );
 
   const handleToggleFavorite = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!currentUser) return;
+    if (isGuest || !currentUser || currentUser.id === 'guest_explorer' || !auth.currentUser) return;
 
     const existing = await db.savedProperties
       .where('userId')

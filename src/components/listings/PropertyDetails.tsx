@@ -36,7 +36,7 @@ import { recordPropertyView, recordPropertyRating } from '../../services/statsSe
 import { ShareModal } from '../common/ShareModal';
 import { NotificationItem } from '../../types';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
-import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
+import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { notificationService } from '../../services/notificationService';
 
 interface PropertyDetailsProps {
@@ -129,8 +129,9 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
   );
 
   const handleToggleFavorite = async () => {
-    if (!currentUser) {
+    if (isGuest || !currentUser || currentUser.id === 'guest_explorer' || !auth.currentUser) {
       showToast('Please sign in or create an account to save properties.');
+      if (onOpenAuthModal) onOpenAuthModal();
       return;
     }
 

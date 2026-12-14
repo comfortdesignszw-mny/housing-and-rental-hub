@@ -58,10 +58,10 @@ export const RenewalTermsModal: React.FC<RenewalTermsModalProps> = ({ isOpen, on
           <section className="space-y-1.5">
             <h4 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>2. Renewal Notice & Pre-Billing Alerts</span>
+              <span>2. Renewal Notice &amp; Pre-Billing Alerts</span>
             </h4>
             <p>
-              We dispatch an automated renewal reminder alert to your registered WhatsApp and email address <strong>three (3) days prior</strong> to each renewal charge. This alert specifies the renewal date, subscription price, and a direct link to manage or cancel auto-renewal.
+              We dispatch an automated renewal reminder alert to your registered WhatsApp, email, or in-app notification channel <strong>three (3) days prior</strong> to each renewal charge, respecting your Notification Settings (silent, sound, wake device, and top-bar tile preferences). This alert specifies the renewal date, subscription price, and a direct link to manage or cancel auto-renewal.
             </p>
           </section>
 

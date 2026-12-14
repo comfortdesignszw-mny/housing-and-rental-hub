@@ -139,7 +139,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const refreshRegisteredUsers = useCallback(async () => {
-    if (!currentUser || currentUser.role !== 'admin') {
+    if (!auth.currentUser || !currentUser || currentUser.role !== 'admin') {
       setAllRegisteredUsers([]);
       return;
     }
@@ -156,14 +156,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [currentUser]);
 
-  // Sync users when admin
+  // Sync users only after Firebase Auth is ready and current user is verified admin
   useEffect(() => {
-    if (currentUser?.role === 'admin') {
+    if (!isLoading && auth.currentUser && currentUser?.role === 'admin') {
       refreshRegisteredUsers();
-    } else {
+    } else if (!currentUser || currentUser.role !== 'admin') {
       setAllRegisteredUsers([]);
     }
-  }, [currentUser?.role, refreshRegisteredUsers]);
+  }, [isLoading, currentUser?.role, refreshRegisteredUsers]);
 
   // Online/Offline queue processor listener
   useEffect(() => {
@@ -228,23 +228,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             await setDoc(userDocRef, cleanUserProfile);
 
             if (shouldBeAdmin) {
-              await setDoc(doc(firestoreDb, 'admins', fbUser.uid), {
-                uid: fbUser.uid,
-                email: fbUser.email,
-                createdAt: Date.now(),
-              });
+              try {
+                await setDoc(doc(firestoreDb, 'admins', fbUser.uid), {
+                  uid: fbUser.uid,
+                  email: fbUser.email,
+                  createdAt: Date.now(),
+                });
+              } catch (admErr) {
+                console.warn('Admin bootstrap doc sync note:', admErr);
+              }
             }
           } else {
             // Only elevate to admin if verified bootstrap email matches
             if (shouldBeAdmin && userProfile.role !== 'admin') {
               userProfile.role = 'admin';
               userProfile.verified = true;
-              await updateDoc(userDocRef, { role: 'admin', verified: true });
-              await setDoc(doc(firestoreDb, 'admins', fbUser.uid), {
-                uid: fbUser.uid,
-                email: fbUser.email,
-                createdAt: Date.now(),
-              });
+              try {
+                await updateDoc(userDocRef, { role: 'admin', verified: true });
+                await setDoc(doc(firestoreDb, 'admins', fbUser.uid), {
+                  uid: fbUser.uid,
+                  email: fbUser.email,
+                  createdAt: Date.now(),
+                });
+              } catch (admErr) {
+                console.warn('Admin elevation sync note:', admErr);
+              }
             }
           }
 

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ListingReport, ListingReportReason, Property } from '../../types';
 import { db } from '../../db/db';
-import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
+import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import { offlineSyncService } from '../../services/offlineSync';
@@ -66,7 +66,7 @@ export const PropertyReportModal: React.FC<PropertyReportModalProps> = ({
     e.preventDefault();
     setErrorMsg(null);
 
-    if (!currentUser || isGuest || currentUser.id === 'guest_explorer') {
+    if (!currentUser || isGuest || currentUser.id === 'guest_explorer' || !auth.currentUser) {
       if (onRequireAuth) {
         onClose();
         onRequireAuth();
@@ -88,14 +88,14 @@ export const PropertyReportModal: React.FC<PropertyReportModalProps> = ({
       const report: ListingReport = {
         id: reportId,
         propertyId: property.id,
-        propertyTitle: property.name,
+        propertyTitle: (property.name || 'Property').slice(0, 150),
         landlordId: property.landlordId,
-        landlordName: property.landlordName,
-        reporterId: currentUser.id,
-        reporterName: currentUser.name,
-        reporterEmail: currentUser.email,
+        landlordName: (property.landlordName || 'Owner').slice(0, 100),
+        reporterId: auth.currentUser.uid,
+        reporterName: (currentUser.name || 'Resident').slice(0, 100),
+        reporterEmail: currentUser.email ? currentUser.email.slice(0, 150) : undefined,
         reason,
-        details: trimmedDetails,
+        details: trimmedDetails.slice(0, 2000),
         status: 'pending',
         createdAt: Date.now(),
       };

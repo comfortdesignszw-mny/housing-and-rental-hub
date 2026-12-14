@@ -1,5 +1,5 @@
 import React from 'react';
-import { X, ShieldCheck, FileText, Scale } from 'lucide-react';
+import { X, Scale } from 'lucide-react';
 
 interface TermsOfServiceModalProps {
   isOpen: boolean;
@@ -20,10 +20,10 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
             </div>
             <div>
               <h3 className="font-extrabold text-base sm:text-lg">
-                Terms of Service
+                Terms of Service &amp; Community Safety Rules
               </h3>
               <p className="text-xs text-slate-300">
-                Comfort Housing and Rental Hub • Effective October 2026
+                Comfort Housing and Rental Hub • Effective December 2026
               </p>
             </div>
           </div>
@@ -39,185 +39,203 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
         {/* Scrollable Content */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs sm:text-sm text-slate-600 leading-relaxed">
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-900 font-medium">
-            Please read these Terms of Service carefully before creating an account, publishing property listings, submitting accommodation requests, or engaging in rental communications on Comfort Housing and Rental Hub.
+            Please read these Terms of Service carefully before creating an account, publishing property listings, submitting accommodation requests, reporting listings, or engaging in rental communications on Comfort Housing and Rental Hub.
           </div>
 
           <section className="space-y-2">
             <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>1. Acceptance of Terms & Nature of Platform</span>
+              <span>1. Acceptance of Terms &amp; Nature of Platform</span>
             </h4>
             <p>
-              By accessing or using <strong>Comfort Housing and Rental Hub</strong> ("ComfortHub", "the Platform"), accessible via web application or installed progressive web application (PWA), you agree to be bound by these Terms of Service and all applicable laws and regulations of the Republic of Zimbabwe. If you do not agree with any of these terms, you are prohibited from using or accessing this site.
+              By accessing or using <strong>Comfort Housing and Rental Hub</strong> (&quot;ComfortHub&quot;, &quot;the Platform&quot;), accessible via web browser or installed progressive web application (PWA), you agree to be bound by these Terms of Service and all applicable laws and regulations of the Republic of Zimbabwe. If you do not agree with any of these terms, you are prohibited from using or accessing this platform.
             </p>
             <p>
-              ComfortHub operates as a marketplace and technology facilitator connecting landlords, property managers, registered real estate agents, tenants, and room seekers across Zimbabwean cities including Harare, Bulawayo, Gweru, Mutare, Chinhoyi, Victoria Falls, and surrounding districts. ComfortHub is not an estate agency itself, does not own the advertised properties, and does not hold security deposits or rental payments in escrow.
+              ComfortHub operates as a digital housing marketplace and management platform connecting landlords, property managers, registered real estate agents, tenants, and roommate seekers across Zimbabwean cities including Harare, Bulawayo, Gweru, Mutare, Chinhoyi, Masvingo, Victoria Falls, and surrounding districts. ComfortHub is not an estate agency itself, does not own advertised properties, and does not hold security deposits or rental payments in escrow.
             </p>
           </section>
 
           <section className="space-y-2">
             <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>2. User Account Categories and Verification</span>
+              <span>2. User Account Categories, Admin Verification &amp; Account Enforcement</span>
             </h4>
             <p>
-              The Platform provides specific role-based permissions to maintain platform integrity:
+              The Platform enforces strict role-based access control (RBAC) and administrator-governed verification:
             </p>
             <ul className="list-disc pl-5 space-y-1 text-slate-600">
               <li>
-                <strong>Tenants:</strong> May browse listings, compare properties, submit verified rental applications, post "Properties Needed" requests, search for roommates, and initiate WhatsApp or in-app discussions. Tenants do not possess permissions to create or update property sale/rent listings.
+                <strong>Guests &amp; Public Visitors:</strong> May browse global public property listings, promotional and classified advertisements, roommate matching profiles, and tenant accommodation demands in read-only mode. Guests cannot view protected private contact numbers or submit applications, ratings, reports, or messages without signing in.
               </li>
               <li>
-                <strong>Landlords & Property Owners:</strong> Authorized to publish residential and commercial rental properties, manage units, issue digital rental receipts, and respond to tenant accommodation requests.
+                <strong>Tenants:</strong> May browse listings, save favorites, submit verified rental applications, rate listings, post &quot;Properties Needed&quot; requests, search for roommates, and initiate encrypted in-app or WhatsApp communications. Tenants cannot create or edit landlord property listings.
               </li>
               <li>
-                <strong>Property Managers & Real Estate Agents:</strong> Authorized to manage property portfolios, list properties for rent or sale, represent property owners, and transparently declare agency commissions. Agents must comply with the Estate Agents Act [Chapter 27:05] of Zimbabwe.
+                <strong>Landlords, Property Managers &amp; Real Estate Agents:</strong> Authorized within <strong>Listings Management</strong> to publish residential or commercial properties for rent or sale, manage units, issue digital rent receipts, track leases and repairs, and respond to tenant demands. Agents must comply with the Estate Agents Act [Chapter 27:05] of Zimbabwe.
               </li>
               <li>
-                <strong>Platform Administrators:</strong> Moderate listings, oversee role assignments, govern community standards, and enforce platform security.
+                <strong>Account Verification Badge:</strong> Newly created accounts start in an unverified state. Platform Administrators review and approve verification status in <em>Settings &gt; Users</em> and may revoke verification at any time.
+              </li>
+              <li>
+                <strong>Role Integrity &amp; Account Suspension/Banning:</strong> Users may only create and edit their own profile and listings, and are strictly prohibited from attempting to escalate account privileges. Administrators hold exclusive authority to assign roles, suspend accounts temporarily, or permanently ban accounts that violate safety policies. Suspended or banned accounts are automatically signed out across devices.
               </li>
             </ul>
           </section>
 
           <section className="space-y-2">
             <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>3. Property Listings, Pricing & Zimbabwe Utility Disclosures</span>
+              <span>3. Property Listings, Photo Limits, Custom Options &amp; Utility Disclosures</span>
             </h4>
             <p>
-              Users who list properties (for rent or for sale) warrant that:
+              Users who list properties (for rent or for sale) represent and warrant that:
             </p>
             <ul className="list-disc pl-5 space-y-1">
-              <li>All information—including rental price (in USD or approved legal tender), security deposit requirements, bedroom counts, location/suburb, and availability dates—is accurate and up to date.</li>
-              <li>Disclosures regarding key Zimbabwean utility infrastructure (Borehole water, ZESA prepaid meters, Solar power systems, and municipal water council schedules) are truthful and not misrepresented.</li>
-              <li>Properties marked as "Occupied" or "Taken" will automatically expire and disappear from public active listings after 24 hours to prevent outdated inquiries.</li>
-              <li>Duplicate, phantom, or fraudulent listings intended to mislead property seekers are strictly prohibited and result in immediate permanent account termination.</li>
+              <li>
+                <strong>Accurate Pricing &amp; Custom Terms:</strong> All details—including monthly USD rent or asking price, security deposit requirements, bedroom/bathroom counts, suburb, availability dates, and any custom entries provided via &quot;Other (Specify)&quot; fields (property type, rent pricing basis, custom amenities, or sale payment terms)—are truthful and non-misleading.
+              </li>
+              <li>
+                <strong>Upload Cap &amp; Default Placeholder Media:</strong> Each property listing supports a maximum of <strong>three (3) uploaded photos</strong>, compressed on-device for fast loading. If no property photo is uploaded, the Platform automatically displays the official 3D Comfort Housing icon as the listing placeholder image.
+              </li>
+              <li>
+                <strong>Global Public Visibility &amp; Contact Isolation:</strong> Public non-personal listing details sync globally to signed-in users and guest browsers. Owner phone numbers and email addresses are stored in isolated private contact records accessible only to signed-in users engaging with the listing.
+              </li>
+              <li>
+                <strong>Zimbabwe Utility &amp; Status Disclosures:</strong> Disclosures regarding Borehole water, ZESA prepaid meters, Solar power systems, and municipal water schedules must be accurate. Properties marked &quot;Occupied&quot; or &quot;Taken&quot; expire from public search after 24 hours.
+              </li>
             </ul>
           </section>
 
           <section className="space-y-2">
             <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>4. Tenant Accommodation Demands ("Properties Needed")</span>
+              <span>4. Listing Safety Reporting, Moderation &amp; Enforcement</span>
             </h4>
             <p>
-              Registered tenants may post legitimate accommodation demands specifying desired suburbs, room types, and maximum budgets. Landlords and verified agents may submit non-binding offers directly through the app or WhatsApp. When a tenant marks a request as "Property Found", the listing displays a verified badge, disables further incoming offers, and automatically disappears from public view after 24 hours.
+              To protect property seekers from fraud and abuse, signed-in users may report any listing via the <strong>Report Listing</strong> action. Valid report categories include:
+            </p>
+            <ul className="list-disc pl-5 space-y-1">
+              <li><strong>Fake / Scam Listings:</strong> Phantom properties, impersonation, or deceptive advance-fee demands.</li>
+              <li><strong>Copyright Violations:</strong> Unauthorized use of third-party photographs, watermarks, logos, or descriptions.</li>
+              <li><strong>Nudity or Explicit Content:</strong> Any sexually explicit, obscene, or non-consensual imagery or media.</li>
+              <li><strong>Sexual Harassment:</strong> Coercive, harassing, or abusive sexual solicitation or remarks.</li>
+              <li><strong>Incitement of Public Unrest:</strong> Hate speech, threats of violence, or content inciting public disorder.</li>
+              <li><strong>Other Policy Violations:</strong> Any other safety or compliance concern, with a mandatory written specification explaining the issue.</li>
+            </ul>
+            <p>
+              All safety reports are routed directly to the Administrator review queue. Submitting false, malicious, or bad-faith reports is prohibited. When an Administrator approves a safety report, the reported listing is immediately hidden or removed from public view, and the listing owner&apos;s account may be <strong>suspended</strong> or <strong>permanently banned</strong> with an instant status notification.
             </p>
           </section>
 
           <section className="space-y-2">
             <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>5. Direct Communication & Safety Warning</span>
+              <span>5. Promotional Carousel Banners &amp; Classified Advertisements</span>
+            </h4>
+            <p>
+              Platform Administrators may publish verified <strong>Promotional Ads</strong> (displayed as rotating featured banners at the top of the Listings screen) and <strong>Classified Ads</strong> (displayed globally in the Classifieds section). Promotional and Classified advertisements may feature compressed uploaded images, verified image links, descriptions, and direct advertiser contact details for both signed-in users and guests. Advertisers remain solely responsible for the accuracy and legality of promoted offers.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
+              <span>6. Tenant Accommodation Demands (&quot;Properties Needed&quot;)</span>
+            </h4>
+            <p>
+              Registered tenants may post legitimate accommodation demands specifying desired suburbs, room types, and maximum budgets. Landlords and verified agents may submit offers directly through the app or WhatsApp. When a tenant marks a request as &quot;Property Found&quot;, the listing displays a verified badge, disables incoming offers, and disappears from public view after 24 hours.
+            </p>
+          </section>
+
+          <section className="space-y-2">
+            <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
+              <span>7. Direct Communication &amp; Advance-Fee Safety Warning</span>
             </h4>
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs">
-              <strong>CRITICAL SAFETY NOTICE:</strong> Never send advance rent payments, viewing fees, or security deposits via EcoCash, Innbucks, Mukuru, or bank transfer prior to physically inspecting the premises in person and verifying the identity and ownership documents of the landlord or authorized agent. ComfortHub will never request payment on behalf of an owner.
+              <strong>CRITICAL SAFETY NOTICE:</strong> Never send advance rent payments, viewing fees, or security deposits via EcoCash, InnBucks, Mukuru, or bank transfer prior to physically inspecting the premises in person and verifying the identity and ownership documents of the landlord or authorized agent. ComfortHub will never request payment on behalf of an owner.
             </div>
             <p>
-              ComfortHub facilitates direct communication links (including official WhatsApp and telephone channels) between consenting parties. Users agree to maintain polite, professional conduct. Harassment, discrimination, fraud, or spam via platform communication channels constitutes grounds for immediate blacklisting.
+              ComfortHub facilitates direct encrypted in-app messaging and WhatsApp links between consenting signed-in parties. Harassment, discrimination, fraud, or spam via platform communication channels results in immediate account suspension or permanent banning.
             </p>
           </section>
 
           <section className="space-y-2">
             <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>6. Offline-First Architecture & Data Persistence</span>
+              <span>8. Offline-First Sync, Conflict Resolution &amp; Shared-Phone Logout Wipe</span>
             </h4>
             <p>
-              ComfortHub is architected with an offline-first foundation utilizing high-speed client-side IndexedDB caching and cloud synchronization. Actions taken while offline (saving properties, drafting applications, or recording inquiries) are stored locally on your device and synchronized to the central cloud upon reconnection. You acknowledge that local device storage clearance may affect offline-available records unless synchronized.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>7. User Data Rights: Backup, Restore & Complete Account Wipe</span>
-            </h4>
-            <p>
-              In accordance with contemporary privacy and consumer protection standards:
+              ComfortHub uses an offline-first local IndexedDB cache paired with cloud synchronization and Firebase App Check bot protection:
             </p>
             <ul className="list-disc pl-5 space-y-1">
-              <li>Users retain full ownership of their data and may export a complete, machine-readable JSON backup of their account records at any time.</li>
-              <li>Users may restore their account data from verified JSON backup files.</li>
-              <li>Users have the absolute right to trigger a complete account and data wipe ("Delete my Account and Data"). Executing this action permanently deletes user credentials, published listings, accommodation requests, roommate profiles, and local cache entries with zero recoverable footprint.</li>
+              <li>Offline edits are queued securely under your authenticated user ID and reconciled against newer cloud updates (server-wins conflict protection) upon reconnection.</li>
+              <li><strong>Shared-Device Privacy Guarantee:</strong> To protect users on shared or borrowed phones, signing out, entering Guest mode, or switching accounts immediately clears all private cached data—including messages, saved favorites, contacts, applications, notifications, reports, and offline queues—from the device.</li>
             </ul>
           </section>
 
           <section className="space-y-2">
             <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>8. User-Uploaded Content, Media & Copyright Disclaimer (DMCA Agent Filed)</span>
+              <span>9. User Data Rights: Backup, Restore &amp; Complete Account Wipe</span>
+            </h4>
+            <ul className="list-disc pl-5 space-y-1">
+              <li>Users retain ownership of their data and may export a machine-readable JSON backup of their account records at any time.</li>
+              <li>Users may restore eligible account records from verified JSON backup files (subject to the 3-photo-per-listing limit and contact isolation rules).</li>
+              <li>Users may execute a permanent &quot;Delete my Account and Data&quot; wipe, purging profile records, published listings, accommodation requests, roommate profiles, and local device caches.</li>
+            </ul>
+          </section>
+
+          <section className="space-y-2">
+            <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
+              <span>10. User-Uploaded Content, Media &amp; Copyright Disclaimer (DMCA Agent Filed)</span>
             </h4>
             <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-950 text-xs space-y-1.5">
               <p className="font-bold">
-                ABSOLUTE DEVELOPER & SYSTEM LIABILITY DISCLAIMER:
+                ABSOLUTE DEVELOPER &amp; SYSTEM LIABILITY DISCLAIMER:
               </p>
               <p>
                 Comfort Housing and Rental Hub, Comfort Designs, and the application system developers operate strictly as a technical intermediary and hosting provider. <strong>The app developers and platform operators are NOT liable for any property photographs, floor plans, blueprints, architectural drawings, documents, or media files uploaded by third-party users if they violate or infringe any domestic or international copyright law, trademark, or intellectual property right.</strong>
               </p>
               <p>
-                Users who upload property photos, accommodation requests, or media warrant and represent that they either hold full copyright ownership or possess express, verified written authorization from the copyright holder. Users agree to fully indemnify and hold harmless the platform developers from any claims arising from user-uploaded files.
+                Users who upload property photos, advertisements, or media warrant that they hold full copyright ownership or express written authorization and agree to indemnify the platform developers against third-party claims.
               </p>
             </div>
             <p className="text-xs text-slate-600">
-              In compliance with copyright and digital safe harbor frameworks, we have designated a formal <strong>Copyright & DMCA Agent</strong> to receive infringement notices:
+              In addition to using the in-app <strong>Report Listing &rarr; Copyright Violation</strong> tool, rights holders may send formal notices to our designated <strong>Copyright &amp; DMCA Agent</strong>:
             </p>
             <ul className="list-disc pl-5 space-y-1 text-xs text-slate-700">
-              <li><strong>Designated Agent:</strong> Comfort Compliance & Copyright Officer</li>
+              <li><strong>Designated Agent:</strong> Comfort Compliance &amp; Copyright Officer</li>
               <li><strong>Direct Notice Email:</strong> comfort.designszw@gmail.com</li>
               <li><strong>Compliance Telephone / WhatsApp:</strong> +263 772 824 132</li>
               <li><strong>Jurisdiction:</strong> Harare, Zimbabwe</li>
-              <li>Upon verified notice, infringing materials will be removed or disabled within 24 hours without liability to the system developers.</li>
+              <li>Verified infringing listings and images are removed promptly and offending accounts may be suspended or banned.</li>
             </ul>
           </section>
 
           <section className="space-y-2">
             <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>9. Age Gate & Age Restrictions (Strictly Above 16 Years)</span>
+              <span>11. Age Gate &amp; Age Restrictions (Strictly Above 16 Years)</span>
             </h4>
             <p>
               Comfort Housing enforces a strict age gate. You must be <strong>above 16 years of age (17 years or older)</strong> to register an individual account or execute rental transactions.
             </p>
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-950 text-xs">
-              <strong>Juvenile Registration Policy:</strong> If a prospective tenant or student is 16 years old or younger, independent registration is strictly prohibited. In such cases, the juvenile's parent or legal guardian must create, control, and administer the account on the juvenile's behalf.
+              <strong>Juvenile Registration Policy:</strong> Independent registration by individuals aged 16 or younger is strictly prohibited. A parent or legal guardian must create, control, and administer any account on a juvenile&apos;s behalf.
             </div>
           </section>
 
           <section className="space-y-2">
             <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>10. Pro Subscriptions, Transparent Renewal Terms & Cancellation</span>
+              <span>12. Push Notifications, Wake Alerts, Sound &amp; Accessibility Controls</span>
             </h4>
             <p>
-              Premium features (such as Landlord Pro, Agent Portfolio Pro, and Featured Listing Boosts) are provided under clear renewal terms:
-            </p>
-            <ul className="list-disc pl-5 space-y-1 text-xs text-slate-700">
-              <li><strong>Automatic Renewal:</strong> Paid subscriptions automatically renew at the expiration of each designated billing cycle (monthly or annual) at prevailing rates unless cancelled prior to the renewal date.</li>
-              <li><strong>Pre-Billing Alerts:</strong> Users receive automated renewal reminders via WhatsApp/email 3 days before any scheduled charge.</li>
-              <li><strong>Cancellation Without Penalties:</strong> Users may cancel auto-renewal at any time with one click from their profile. Pro benefits continue until the end of the paid billing cycle without partial refunds or surprise recurring charges.</li>
-            </ul>
-          </section>
-
-          <section className="space-y-2">
-            <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>11. Device Behaviour, Notification Alerts & Unsubscribe Controls</span>
-            </h4>
-            <p>
-              Users maintain sovereign control over platform alerts on their devices. Every user can instantaneously unsubscribe from WhatsApp or Email notifications with a single click in their account settings, completely revoking alert permissions.
+              Push alerts, sound tones, device wake/vibration, top-bar notification tiles, and unread app icon badges may trigger on direct messages, property ratings, favorites, applications, offers, and moderation updates. Users maintain full control in <strong>Notification Settings</strong> and Profile Settings to switch between silent mode, custom alert sounds, wake-device alerts, top-bar tiles, or unsubscribe from WhatsApp/Email alerts at any time. All pages and listing photo viewers support standard pinch-to-zoom accessibility.
             </p>
           </section>
 
           <section className="space-y-2">
             <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>12. Intellectual Property & Brand Statement</span>
+              <span>13. Pro Subscriptions, Intellectual Property &amp; Governing Law</span>
             </h4>
             <p>
-              The platform design, interfaces, brand assets, and custom architecture of Comfort Housing and Rental Hub are the exclusive intellectual property of <strong>Comfort Designs</strong>.
-            </p>
-          </section>
-
-          <section className="space-y-2">
-            <h4 className="font-extrabold text-slate-900 text-sm sm:text-base flex items-center gap-1.5">
-              <span>13. Limitation of Liability & Governing Law</span>
-            </h4>
-            <p>
-              To the fullest extent permitted by law, ComfortHub and Comfort Designs shall not be liable for any indirect, incidental, or consequential damages resulting from property disputes, lease defaults, physical property viewings, utility outages, or interactions between users. These Terms are governed by and construed in accordance with the laws of the Republic of Zimbabwe.
+              Paid Landlord Pro and Agent Portfolio Pro tiers auto-renew per cycle with 3-day advance reminders and one-click cancellation without penalties. All platform interfaces, code architecture, and the 3D Comfort Housing brand assets belong exclusively to <strong>Comfort Designs</strong>. To the fullest extent permitted by law, ComfortHub and Comfort Designs are not liable for indirect or consequential damages arising from user disputes, property viewings, or lease defaults. These Terms are governed by the laws of the Republic of Zimbabwe.
             </p>
           </section>
 
           <section className="space-y-1 pt-2 border-t border-slate-200 text-xs text-slate-500">
-            <p>For questions or formal legal notices, contact: <strong>comfort.designszw@gmail.com</strong></p>
+            <p>For questions, abuse appeals, or formal legal notices, contact: <strong>comfort.designszw@gmail.com</strong></p>
             <p>@2026 Comfort Housing and Rental Hub. All Rights Reserved. Designed by Comfort Designs - +263772824132</p>
           </section>
         </div>
@@ -229,7 +247,7 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
             onClick={onClose}
             className="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white font-bold rounded-xl text-xs transition cursor-pointer"
           >
-            I Understand & Agree
+            I Understand &amp; Agree
           </button>
         </div>
       </div>

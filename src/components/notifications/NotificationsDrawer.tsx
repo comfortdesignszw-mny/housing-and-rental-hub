@@ -3,7 +3,7 @@ import { NotificationItem } from '../../types';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { useAuth } from '../../context/AuthContext';
-import { db as firestoreDb } from '../../db/firebase';
+import { db as firestoreDb, auth } from '../../db/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
 import {
   X,
@@ -69,20 +69,20 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
   if (!isOpen) return null;
 
   const markAllAsRead = async () => {
-    if (!currentUser) return;
+    if (!currentUser || !auth.currentUser || currentUser.id === 'guest_explorer') return;
     const items = await db.notifications.where('userId').equals(currentUser.id).toArray();
     for (const item of items) {
       await db.notifications.update(item.id, { read: true });
       try {
         await updateDoc(doc(firestoreDb, 'notifications', item.id), { read: true });
-      } catch (err) {
+      } catch {
         // Silently handled
       }
     }
   };
 
   const clearAll = async () => {
-    if (!currentUser) return;
+    if (!currentUser || currentUser.id === 'guest_explorer') return;
     await db.notifications.where('userId').equals(currentUser.id).delete();
     setSelectedNotification(null);
   };
@@ -98,7 +98,7 @@ export const NotificationsDrawer: React.FC<NotificationsDrawerProps> = ({
       await db.notifications.update(itemToMark.id, { read: true });
       // 2. Persist read status to Firestore if user is authenticated
       try {
-        if (currentUser) {
+        if (currentUser && auth.currentUser && currentUser.id !== 'guest_explorer') {
           await updateDoc(doc(firestoreDb, 'notifications', itemToMark.id), {
             read: true,
           });

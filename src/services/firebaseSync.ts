@@ -11,7 +11,7 @@ import {
   limit,
   Unsubscribe,
 } from 'firebase/firestore';
-import { db as firestoreDb, auth, handleFirestoreError, OperationType, sanitizeForFirestore } from '../db/firebase';
+import { db as firestoreDb, auth, OperationType, sanitizeForFirestore } from '../db/firebase';
 import { db as dexieDb } from '../db/db';
 import {
   Property,
@@ -53,6 +53,21 @@ class FirebaseSyncService {
   private isProcessingQueue = false;
   private isPublicSyncRunning = false;
   private currentSyncedUserId: string | null = null;
+
+  private handleListenerError(error: unknown, path: string, requiresAuth: boolean) {
+    if (requiresAuth && !auth.currentUser) {
+      // Listener received teardown callback after sign-out; ignore cleanly
+      return;
+    }
+    const errMsg = error instanceof Error ? error.message : String(error);
+    if (errMsg.includes('the client is offline')) {
+      return;
+    }
+    console.warn(
+      `Firestore sync notice (${OperationType.LIST} ${path}):`,
+      errMsg
+    );
+  }
 
   /**
    * Starts live public listeners for Properties and Roommate Matching.
@@ -135,7 +150,7 @@ class FirebaseSyncService {
         }
       },
       error => {
-        handleFirestoreError(error, OperationType.LIST, propertiesPath);
+        this.handleListenerError(error, propertiesPath, false);
       }
     );
     this.publicUnsubscribers.push(unsubProps);
@@ -165,7 +180,7 @@ class FirebaseSyncService {
         }
       },
       error => {
-        handleFirestoreError(error, OperationType.LIST, roommatesPath);
+        this.handleListenerError(error, roommatesPath, false);
       }
     );
     this.publicUnsubscribers.push(unsubRoommates);
@@ -195,7 +210,7 @@ class FirebaseSyncService {
         }
       },
       error => {
-        handleFirestoreError(error, OperationType.LIST, neededPath);
+        this.handleListenerError(error, neededPath, false);
       }
     );
     this.publicUnsubscribers.push(unsubNeeded);
@@ -236,7 +251,7 @@ class FirebaseSyncService {
         }
       },
       error => {
-        handleFirestoreError(error, OperationType.LIST, adsPath);
+        this.handleListenerError(error, adsPath, false);
       }
     );
     this.publicUnsubscribers.push(unsubAds);
@@ -293,7 +308,7 @@ class FirebaseSyncService {
           isInitialMsgsLoad = false;
         },
         error => {
-          handleFirestoreError(error, OperationType.LIST, messagesPath);
+          this.handleListenerError(error, messagesPath, true);
         }
       );
       this.userUnsubscribers.push(unsubRecvMsgs);
@@ -311,7 +326,7 @@ class FirebaseSyncService {
           }
         },
         error => {
-          handleFirestoreError(error, OperationType.LIST, messagesPath);
+          this.handleListenerError(error, messagesPath, true);
         }
       );
       this.userUnsubscribers.push(unsubSentMsgs);
@@ -330,7 +345,7 @@ class FirebaseSyncService {
           }
         },
         error => {
-          handleFirestoreError(error, OperationType.LIST, appsPath);
+          this.handleListenerError(error, appsPath, true);
         }
       );
       this.userUnsubscribers.push(unsubApplicant);
@@ -366,7 +381,7 @@ class FirebaseSyncService {
           isInitialLandlordApps = false;
         },
         error => {
-          handleFirestoreError(error, OperationType.LIST, appsPath);
+          this.handleListenerError(error, appsPath, true);
         }
       );
       this.userUnsubscribers.push(unsubLandlordApps);
@@ -405,7 +420,7 @@ class FirebaseSyncService {
           isInitialNotifLoad = false;
         },
         error => {
-          handleFirestoreError(error, OperationType.LIST, notifsPath);
+          this.handleListenerError(error, notifsPath, true);
         }
       );
       this.userUnsubscribers.push(unsubNotifs);
@@ -441,7 +456,7 @@ class FirebaseSyncService {
           isInitialOffersLoad = false;
         },
         error => {
-          handleFirestoreError(error, OperationType.LIST, offersPath);
+          this.handleListenerError(error, offersPath, true);
         }
       );
       this.userUnsubscribers.push(unsubTenantOffers);
@@ -464,7 +479,7 @@ class FirebaseSyncService {
           }
         },
         error => {
-          handleFirestoreError(error, OperationType.LIST, offersPath);
+          this.handleListenerError(error, offersPath, true);
         }
       );
       this.userUnsubscribers.push(unsubLandlordOffers);
@@ -484,7 +499,7 @@ class FirebaseSyncService {
             }
           },
           error => {
-            handleFirestoreError(error, OperationType.LIST, usersPath);
+            this.handleListenerError(error, usersPath, true);
           }
         );
         this.userUnsubscribers.push(unsubUsers);
@@ -501,7 +516,7 @@ class FirebaseSyncService {
             }
           },
           error => {
-            handleFirestoreError(error, OperationType.LIST, 'classifiedAds');
+            this.handleListenerError(error, 'classifiedAds', true);
           }
         );
         this.userUnsubscribers.push(adminAdsUnsub);
@@ -538,7 +553,7 @@ class FirebaseSyncService {
             isInitialReportsLoad = false;
           },
           error => {
-            handleFirestoreError(error, OperationType.LIST, reportsPath);
+            this.handleListenerError(error, reportsPath, true);
           }
         );
         this.userUnsubscribers.push(unsubAdminReports);
@@ -556,7 +571,7 @@ class FirebaseSyncService {
             }
           },
           error => {
-            handleFirestoreError(error, OperationType.LIST, 'reports');
+            this.handleListenerError(error, 'reports', true);
           }
         );
         this.userUnsubscribers.push(unsubMyReports);

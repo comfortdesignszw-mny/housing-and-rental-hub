@@ -183,7 +183,7 @@ service cloud.firestore {
         (
           incoming().diff(existing()).affectedKeys().hasOnly(['views']) &&
           incoming().views is number &&
-          incoming().views == existing().views + 1
+          incoming().views == (('views' in existing()) ? existing().views + 1 : 1)
         ) ||
         (
           isSignedIn() &&
@@ -670,6 +670,11 @@ service cloud.firestore {
         incoming().status == 'pending';
 
       allow update, delete: if isAdmin() && isValidId(reportId);
+    }
+
+    // 18. Startup connectivity probe (/test/connection)
+    match /test/{docId} {
+      allow get: if docId == 'connection';
     }
   }
 }

@@ -19,7 +19,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
-import { db as firestoreDb } from '../../db/firebase';
+import { db as firestoreDb, auth } from '../../db/firebase';
 import { doc, setDoc, deleteDoc, getDoc } from 'firebase/firestore';
 import { recordPropertyNeededView } from '../../services/statsService';
 import { ShareModal } from '../common/ShareModal';
@@ -67,7 +67,7 @@ export const PropertyNeededCard: React.FC<PropertyNeededCardProps> = ({
 
   const handleToggleSave = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!currentUser) {
+    if (isGuest || !currentUser || currentUser.id === 'guest_explorer' || !auth.currentUser) {
       if (onRequireAuth) onRequireAuth();
       return;
     }

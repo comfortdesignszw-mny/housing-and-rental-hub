@@ -46,9 +46,9 @@ import {
   Flag,
   ShieldAlert,
 } from 'lucide-react';
-import { UserRole, User, PropertyNeeded, ListingReport, ListingReportReason } from '../../types';
+import { UserRole, User, PropertyNeeded, ListingReport, ListingReportReason, NotificationItem } from '../../types';
 import { compressImage } from '../../services/imageCompression';
-import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
+import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { doc, updateDoc, deleteDoc, setDoc } from 'firebase/firestore';
 import { EditPropertyNeededModal } from '../tenants/EditPropertyNeededModal';
 import { ShareModal } from '../common/ShareModal';
@@ -79,6 +79,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
     role,
     isAdmin,
     isGuest,
+    isLoading,
     isAuthenticated,
     updateUserProfile,
     updateUserRoleByAdmin,
@@ -282,10 +283,10 @@ export const UserProfile: React.FC<UserProfileProps> = ({
   const appCount = useLiveQuery(() => db.applications.count(), []) ?? 0;
 
   useEffect(() => {
-    if (isAdmin) {
+    if (!isLoading && isAdmin && auth.currentUser) {
       refreshRegisteredUsers();
     }
-  }, [isAdmin, refreshRegisteredUsers]);
+  }, [isLoading, isAdmin, refreshRegisteredUsers]);
 
   const handleOpenEdit = () => {
     if (!currentUser) return;
@@ -478,31 +479,31 @@ export const UserProfile: React.FC<UserProfileProps> = ({
 
         // Notify reported user
         const ownerNotifId = `notif_mod_${report.id}_${now}`;
-        const ownerNotif = sanitizeForFirestore({
+        const ownerNotif: NotificationItem = {
           id: ownerNotifId,
           userId: report.landlordId,
           title: `Account ${nextAccountStatus === 'banned' ? 'Banned' : 'Suspended'}`,
           message: moderationMessage,
-          type: 'account_status' as const,
+          type: 'account_status',
           read: false,
-          createdAt: now,
+          timestamp: now,
           actionUrl: 'profile',
-        });
-        await setDoc(doc(firestoreDb, 'notifications', ownerNotifId), ownerNotif);
+        };
+        await setDoc(doc(firestoreDb, 'notifications', ownerNotifId), sanitizeForFirestore(ownerNotif));
 
         // Notify reporter that action was taken
         const reporterNotifId = `notif_rep_${report.id}_${now}`;
-        const reporterNotif = sanitizeForFirestore({
+        const reporterNotif: NotificationItem = {
           id: reporterNotifId,
           userId: report.reporterId,
           title: 'Safety Report Approved',
           message: `Thank you. Your report on "${report.propertyTitle}" (${reasonText}) was approved and action has been taken.`,
-          type: 'account_status' as const,
+          type: 'account_status',
           read: false,
-          createdAt: now,
+          timestamp: now,
           actionUrl: 'listings',
-        });
-        await setDoc(doc(firestoreDb, 'notifications', reporterNotifId), reporterNotif);
+        };
+        await setDoc(doc(firestoreDb, 'notifications', reporterNotifId), sanitizeForFirestore(reporterNotif));
       }
 
       showToast(

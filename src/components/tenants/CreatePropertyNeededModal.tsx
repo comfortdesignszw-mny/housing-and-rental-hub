@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../db/db';
-import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
+import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import { offlineSyncService } from '../../services/offlineSync';
 import { PropertyNeeded } from '../../types';
@@ -163,7 +163,7 @@ export const CreatePropertyNeededModal: React.FC<CreatePropertyNeededModalProps>
 
     try {
       const requestId = `need_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-      const tenantId = currentUser.id;
+      const tenantId = auth.currentUser?.uid || currentUser.id;
 
       // Public non-PII accommodation request specification
       const newNeededRequest: PropertyNeeded = {
@@ -200,11 +200,15 @@ export const CreatePropertyNeededModal: React.FC<CreatePropertyNeededModalProps>
       await db.propertiesNeeded.put(cleanData);
 
       // Save public spec to Firestore + isolated private contact record
-      try {
-        await setDoc(doc(firestoreDb, 'propertiesNeeded', requestId), cleanData);
-        await setDoc(doc(firestoreDb, 'propertyNeededContacts', requestId), contactPayload);
-      } catch (cloudErr) {
-        console.warn('Could not post property needed request online, enqueued:', cloudErr);
+      if (auth.currentUser) {
+        try {
+          await setDoc(doc(firestoreDb, 'propertiesNeeded', requestId), cleanData);
+          await setDoc(doc(firestoreDb, 'propertyNeededContacts', requestId), contactPayload);
+        } catch (cloudErr) {
+          console.warn('Could not post property needed request online, enqueued:', cloudErr);
+          await offlineSyncService.enqueueAction('create_property_needed', cleanData);
+        }
+      } else {
         await offlineSyncService.enqueueAction('create_property_needed', cleanData);
       }
 

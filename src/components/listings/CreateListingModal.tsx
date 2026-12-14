@@ -14,7 +14,7 @@ import {
 } from '../../data/zimbabweLocations';
 import { compressImage } from '../../services/imageCompression';
 import { db } from '../../db/db';
-import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
+import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import { offlineSyncService } from '../../services/offlineSync';
@@ -44,7 +44,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
   onClose,
   onCreated,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isGuest } = useAuth();
 
   const isEdit = !!propertyToEdit;
 
@@ -337,7 +337,10 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
-    if (!currentUser) return;
+    if (isGuest || !currentUser || currentUser.id === 'guest_explorer' || !auth.currentUser) {
+      setFormError('Please sign in with your account to publish or edit a property listing.');
+      return;
+    }
 
     // Validate agent fee limits
     if (isAgentListing && agentFeeUsd > maxAgentFeeAllowed) {
@@ -380,20 +383,20 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
 
     const propertyData: Property = {
       id: propertyId,
-      landlordId: currentUser.id,
-      landlordName: currentUser.name,
-      name,
-      propertyType: finalPropertyType,
+      landlordId: auth.currentUser.uid,
+      landlordName: (currentUser.name || 'Property Owner').slice(0, 100),
+      name: name.trim().slice(0, 150),
+      propertyType: finalPropertyType.slice(0, 50) as PropertyType,
       listingCategory,
       askingPriceUsd: listingCategory === 'sale' ? Number(askingPriceUsd) : undefined,
-      paymentType: listingCategory === 'sale' ? finalPaymentType : undefined,
+      paymentType: listingCategory === 'sale' ? finalPaymentType.slice(0, 100) : undefined,
       roomsAvailable:
         propertyType === 'Room' || propertyType === 'Shared Room'
           ? Number(roomsAvailable)
           : undefined,
       rentUsd: basePrice,
       rentZig,
-      rentBasis: listingCategory === 'rental' ? finalRentBasis : undefined,
+      rentBasis: listingCategory === 'rental' ? finalRentBasis.slice(0, 100) : undefined,
       depositUsd: listingCategory === 'rental' ? Number(depositUsd) : 0,
       isAgentListing,
       agentFeeUsd: isAgentListing && agentFeeUsd > 0 ? Number(agentFeeUsd) : undefined,
@@ -401,14 +404,14 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
         isAgentListing && agentFeeUsd > 0 ? currentAgentFeePercentage : undefined,
       agentName: isAgentListing ? currentUser.name || currentUser.companyName : undefined,
       province: selectedProvince,
-      city: selectedCity,
-      suburb: suburbFinal || 'Central',
+      city: selectedCity.slice(0, 50),
+      suburb: (suburbFinal || 'Central').slice(0, 100),
       address: address || `${suburbFinal}, ${selectedCity}`,
       bedrooms: Number(bedrooms),
       bathrooms: Number(bathrooms),
       photos: cappedPhotos.length > 0 ? cappedPhotos : ['/icon.svg'],
-      amenities,
-      description,
+      amenities: amenities.slice(0, 30),
+      description: description.slice(0, 5000),
       availability,
       availableDate: availability === 'From Date' ? availableDate : undefined,
       occupiedAt:

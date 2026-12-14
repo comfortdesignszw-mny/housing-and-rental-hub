@@ -95,14 +95,14 @@ export const CopyrightAgentModal: React.FC<CopyrightAgentModalProps> = ({ isOpen
             </p>
             <ol className="list-decimal pl-5 space-y-1 text-slate-700 text-xs">
               <li>Identification of the copyrighted work claimed to have been infringed.</li>
-              <li>Identification of the specific listing URL or Property ID on ComfortHub where the infringing material appears.</li>
+              <li>Identification of the specific listing URL or Property ID on ComfortHub where the infringing material appears (you may also flag the listing immediately via the in-app <strong>Report Listing &rarr; Copyright Violation</strong> button).</li>
               <li>Your contact information including legal name, email address, physical address, and telephone number.</li>
               <li>A statement that you have a good-faith belief that use of the material is not authorized by the copyright owner, agent, or the law.</li>
               <li>A statement made under penalty of perjury that the information in the notification is accurate and that you are authorized to act on behalf of the copyright owner.</li>
               <li>A physical or electronic signature of the authorized copyright holder.</li>
             </ol>
             <p className="text-[11px] text-slate-500 pt-1">
-              Upon receiving a verified notice, our compliance desk will remove or disable access to the disputed content within 24 hours without liability to the system developers.
+              Upon receiving a verified notice or approving an in-app copyright report, our administrators will hide or remove the disputed listing within 24 hours and may suspend or ban repeat or severe infringers without liability to the system developers.
             </p>
           </section>
         </div>

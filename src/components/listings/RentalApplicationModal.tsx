@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Property, RentalApplication, NotificationItem } from '../../types';
 import { db } from '../../db/db';
-import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
+import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { offlineSyncService } from '../../services/offlineSync';
 import { useAuth } from '../../context/AuthContext';
@@ -178,9 +178,7 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
     }
 
     const incomeValue = monthlyIncomeUsd ? Number(monthlyIncomeUsd) : undefined;
-    const applicantId = currentUser?.id && currentUser.id !== 'user_guest' && currentUser.id !== 'guest_explorer'
-      ? currentUser.id
-      : `guest_applicant_${Date.now()}`;
+    const applicantId = auth.currentUser?.uid || currentUser.id;
 
     const newApplication: RentalApplication = {
       id: `app_${Date.now()}`,

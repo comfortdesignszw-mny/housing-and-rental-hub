@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PropertyNeeded } from '../../types';
 import { db } from '../../db/db';
-import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
+import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { doc, updateDoc, setDoc, getDoc, deleteField } from 'firebase/firestore';
 import {
   X,
@@ -87,6 +87,7 @@ export const EditPropertyNeededModal: React.FC<EditPropertyNeededModalProps> = (
 
   useEffect(() => {
     let mounted = true;
+    if (!auth.currentUser) return;
     (async () => {
       try {
         const snap = await getDoc(doc(firestoreDb, 'propertyNeededContacts', propertyNeeded.id));
@@ -170,26 +171,28 @@ export const EditPropertyNeededModal: React.FC<EditPropertyNeededModalProps> = (
       await db.propertiesNeeded.update(propertyNeeded.id, updatedRecord);
 
       // 2. Sync non-PII request to Firestore and strip legacy PII fields
-      try {
-        const firestoreClean = sanitizeForFirestore(updatedRecord);
-        await updateDoc(doc(firestoreDb, 'propertiesNeeded', propertyNeeded.id), {
-          ...firestoreClean,
-          tenantPhone: deleteField(),
-          tenantWhatsApp: deleteField(),
-          tenantEmail: deleteField(),
-        });
-        await setDoc(
-          doc(firestoreDb, 'propertyNeededContacts', propertyNeeded.id),
-          sanitizeForFirestore({
-            id: propertyNeeded.id,
-            ownerId: propertyNeeded.tenantId,
-            phone: tenantPhone.trim(),
-            whatsappNumber: tenantWhatsApp.trim() || tenantPhone.trim(),
-            updatedAt: Date.now(),
-          })
-        );
-      } catch (fErr) {
-        console.warn('Could not sync updated PropertyNeeded to Firestore:', fErr);
+      if (auth.currentUser) {
+        try {
+          const firestoreClean = sanitizeForFirestore(updatedRecord);
+          await updateDoc(doc(firestoreDb, 'propertiesNeeded', propertyNeeded.id), {
+            ...firestoreClean,
+            tenantPhone: deleteField(),
+            tenantWhatsApp: deleteField(),
+            tenantEmail: deleteField(),
+          });
+          await setDoc(
+            doc(firestoreDb, 'propertyNeededContacts', propertyNeeded.id),
+            sanitizeForFirestore({
+              id: propertyNeeded.id,
+              ownerId: propertyNeeded.tenantId,
+              phone: tenantPhone.trim(),
+              whatsappNumber: tenantWhatsApp.trim() || tenantPhone.trim(),
+              updatedAt: Date.now(),
+            })
+          );
+        } catch (fErr) {
+          console.warn('Could not sync updated PropertyNeeded to Firestore:', fErr);
+        }
       }
 
       setSaving(false);

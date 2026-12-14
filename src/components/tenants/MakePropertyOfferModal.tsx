@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { PropertyNeeded, PropertyOffer } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../db/db';
-import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
+import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { doc, setDoc, updateDoc, increment, getDoc } from 'firebase/firestore';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineSyncService } from '../../services/offlineSync';
@@ -42,7 +42,7 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
 
   useEffect(() => {
     let mounted = true;
-    if (isGuest || !currentUser || currentUser.id === 'guest_explorer') return;
+    if (isGuest || !currentUser || currentUser.id === 'guest_explorer' || !auth.currentUser) return;
     (async () => {
       try {
         const snap = await getDoc(doc(firestoreDb, 'propertyNeededContacts', propertyNeeded.id));
@@ -144,7 +144,7 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
 
     try {
       const offerId = `offer_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-      const landlordId = currentUser.id;
+      const landlordId = auth.currentUser?.uid || currentUser.id;
 
       const newOffer: PropertyOffer = {
         id: offerId,
@@ -175,10 +175,14 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
       await db.propertyOffers.put(cleanOffer);
 
       // 2. Persist offer to Firestore
-      try {
-        await setDoc(doc(firestoreDb, 'propertyOffers', offerId), cleanOffer);
-      } catch (cloudErr) {
-        console.warn('Could not post property offer to Firestore online, enqueued:', cloudErr);
+      if (auth.currentUser) {
+        try {
+          await setDoc(doc(firestoreDb, 'propertyOffers', offerId), cleanOffer);
+        } catch (cloudErr) {
+          console.warn('Could not post property offer to Firestore online, enqueued:', cloudErr);
+          await offlineSyncService.enqueueAction('make_property_offer', cleanOffer);
+        }
+      } else {
         await offlineSyncService.enqueueAction('make_property_offer', cleanOffer);
       }
 
@@ -187,10 +191,12 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
         await db.propertiesNeeded.update(propertyNeeded.id, {
           offersCount: (propertyNeeded.offersCount || 0) + 1,
         });
-        await updateDoc(doc(firestoreDb, 'propertiesNeeded', propertyNeeded.id), {
-          offersCount: increment(1),
-          updatedAt: Date.now(),
-        });
+        if (auth.currentUser) {
+          await updateDoc(doc(firestoreDb, 'propertiesNeeded', propertyNeeded.id), {
+            offersCount: increment(1),
+            updatedAt: Date.now(),
+          });
+        }
       } catch (incErr) {
         console.warn('Could not increment offers count online:', incErr);
       }
@@ -209,10 +215,12 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
       };
 
       await db.notifications.put(tenantNotification);
-      try {
-        await setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(tenantNotification));
-      } catch (notifErr) {
-        console.warn('Could not post offer notification to Firestore online:', notifErr);
+      if (auth.currentUser) {
+        try {
+          await setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(tenantNotification));
+        } catch (notifErr) {
+          console.warn('Could not post offer notification to Firestore online:', notifErr);
+        }
       }
 
       // Dispatch alert with sound, wake device & top bar tile
