@@ -452,21 +452,37 @@ service cloud.firestore {
     // 16. Classified Ads & Promotional Banners
     function isValidClassifiedAd(data) {
       return data.keys().hasAll(['id', 'adminId', 'title', 'description', 'imageUrl', 'contactName', 'contactPhone', 'category', 'active', 'createdAt']) &&
-        data.id is string && data.id.size() <= 128 &&
-        data.adminId is string && data.adminId.size() <= 128 &&
-        data.title is string && data.title.size() <= 150 &&
-        data.description is string && data.description.size() <= 5000 &&
-        data.imageUrl is string && data.imageUrl.size() <= 500000 &&
-        data.contactName is string && data.contactName.size() <= 100 &&
-        data.contactPhone is string && data.contactPhone.size() <= 50 &&
+        data.keys().hasOnly(['id', 'adminId', 'title', 'description', 'imageUrl', 'imageSourceType', 'contactName', 'contactPhone', 'whatsappNumber', 'contactEmail', 'category', 'active', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.adminId is string && data.adminId.size() > 0 && data.adminId.size() <= 128 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 150 &&
+        data.description is string && data.description.size() > 0 && data.description.size() <= 5000 &&
+        data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 500000 &&
+        (!('imageSourceType' in data) || data.imageSourceType in ['upload', 'url', 'default']) &&
+        data.contactName is string && data.contactName.size() > 0 && data.contactName.size() <= 100 &&
+        data.contactPhone is string && data.contactPhone.size() > 0 && data.contactPhone.size() <= 50 &&
+        (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 50)) &&
+        (!('contactEmail' in data) || (data.contactEmail is string && data.contactEmail.size() <= 150)) &&
         data.category in ['promotional', 'classified'] &&
         data.active is bool &&
-        data.createdAt is number;
+        data.createdAt is number &&
+        (!('updatedAt' in data) || data.updatedAt is number);
     }
 
     match /classifiedAds/{adId} {
+      // Global view for every signed-in user and guest
       allow get, list: if true;
-      allow create, update, delete: if isAdmin() && isValidId(adId) && isValidClassifiedAd(incoming());
+
+      allow create: if isAdmin() && isValidId(adId) && isValidClassifiedAd(incoming()) &&
+        incoming().id == adId &&
+        incoming().adminId == request.auth.uid;
+
+      allow update: if isAdmin() && isValidId(adId) && isValidClassifiedAd(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().adminId == existing().adminId &&
+        incoming().createdAt == existing().createdAt;
+
+      allow delete: if isAdmin() && isValidId(adId);
     }
   }
 }

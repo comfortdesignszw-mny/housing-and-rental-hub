@@ -350,6 +350,28 @@
         "createdAt": { "type": "number" }
       },
       "required": ["id", "propertyNeededId", "tenantId", "landlordId", "propertyName", "rentUsd", "createdAt", "status"]
+    },
+    "ClassifiedAd": {
+      "title": "ClassifiedAd",
+      "description": "Admin-published classified adverts and promotional carousel banners visible globally",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "adminId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 150 },
+        "description": { "type": "string", "maxLength": 5000 },
+        "imageUrl": { "type": "string", "maxLength": 500000 },
+        "imageSourceType": { "type": "string", "enum": ["upload", "url", "default"] },
+        "contactName": { "type": "string", "maxLength": 100 },
+        "contactPhone": { "type": "string", "maxLength": 50 },
+        "whatsappNumber": { "type": "string", "maxLength": 50 },
+        "contactEmail": { "type": "string", "maxLength": 150 },
+        "category": { "type": "string", "enum": ["promotional", "classified"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "adminId", "title", "description", "imageUrl", "contactName", "contactPhone", "category", "active", "createdAt"]
     }
   },
   "firestore": {
@@ -412,6 +434,10 @@
     "/propertyOffers/{offerId}": {
       "schema": "PropertyOffer",
       "description": "Property offers submitted by owners/agents"
+    },
+    "/classifiedAds/{adId}": {
+      "schema": "ClassifiedAd",
+      "description": "Global classified and promotional ads published by admin"
     }
   }
 }

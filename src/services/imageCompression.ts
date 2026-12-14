@@ -95,3 +95,42 @@ export async function compressImage(
     reader.readAsDataURL(file);
   });
 }
+
+/**
+ * Compresses an image file iteratively until its dataUrl fits comfortably
+ * within the target character/byte budget (saves Firestore database space).
+ */
+export async function compressImageToMaxBytes(
+  file: File | Blob,
+  maxDataUrlLength = 320000
+): Promise<CompressedImageResult> {
+  const presets: Array<[number, number, number]> = [
+    [960, 720, 0.72],
+    [800, 600, 0.62],
+    [640, 480, 0.54],
+    [480, 360, 0.48],
+  ];
+
+  let lastResult = await compressImage(file, presets[0][0], presets[0][1], presets[0][2]);
+  if (lastResult.dataUrl.length <= maxDataUrlLength) {
+    return lastResult;
+  }
+
+  for (let i = 1; i < presets.length; i++) {
+    const [w, h, q] = presets[i];
+    lastResult = await compressImage(file, w, h, q);
+    if (lastResult.dataUrl.length <= maxDataUrlLength) {
+      return lastResult;
+    }
+  }
+
+  return lastResult;
+}
+
+export function formatBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+

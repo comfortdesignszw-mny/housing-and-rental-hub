@@ -24,10 +24,12 @@ import {
   Home,
   Sparkles,
   Users,
+  Megaphone,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { ZIMBABWE_PROVINCES, getAllCitiesAndTowns } from '../../data/zimbabweLocations';
 import { PromotionalCarousel } from '../common/PromotionalCarousel';
+import { ClassifiedAdsSection } from './ClassifiedAdsSection';
 
 interface PropertyListProps {
   onOpenCreateListing: () => void;
@@ -52,8 +54,8 @@ export const PropertyList: React.FC<PropertyListProps> = ({
   const canPostPropertyNeeded = isAdmin || isTenant || (!currentUser && !isLandlordOrAgent);
   const canAddPropertyListing = isAdmin || isLandlordOrAgent;
 
-  // Demarcation State: 'available' (Owners & Agents) vs 'needed' (Tenant Requests)
-  const [mainListingMode, setMainListingMode] = useState<'available' | 'needed'>('available');
+  // Demarcation State: 'available' (Owners & Agents) vs 'needed' (Tenant Requests) vs 'classifieds' (Global Ads)
+  const [mainListingMode, setMainListingMode] = useState<'available' | 'needed' | 'classifieds'>('available');
 
   // Search & Filter State
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'rental' | 'sale'>('all');
@@ -92,6 +94,12 @@ export const PropertyList: React.FC<PropertyListProps> = ({
   // Live queries from local reactive IndexedDB
   const allProperties = useLiveQuery(() => db.properties.toArray(), []) || [];
   const allPropertiesNeeded = useLiveQuery(() => db.propertiesNeeded.toArray(), []) || [];
+  const allActiveAds =
+    useLiveQuery(
+      async () => (await db.classifiedAds.orderBy('createdAt').reverse().toArray()).filter(a => a.active),
+      [],
+      []
+    ) || [];
 
   const savedListingIds = useLiveQuery(
     async () => {
@@ -369,13 +377,13 @@ export const PropertyList: React.FC<PropertyListProps> = ({
 
       {/* Search & Action Bar */}
       <div className="space-y-3">
-        {/* Main Mode Demarcation: Properties Available vs Properties Needed */}
+        {/* Main Mode Demarcation: Properties Available vs Properties Needed vs Classified Ads */}
         <div className="bg-slate-100 p-1.5 rounded-2xl flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 border border-slate-200 shadow-2xs">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => setMainListingMode('available')}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
                 mainListingMode === 'available'
                   ? 'bg-white text-emerald-900 shadow-xs border border-emerald-200/80 ring-1 ring-emerald-500/20'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
@@ -397,7 +405,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
             <button
               type="button"
               onClick={() => setMainListingMode('needed')}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
                 mainListingMode === 'needed'
                   ? 'bg-white text-teal-900 shadow-xs border border-teal-200/80 ring-1 ring-teal-500/20'
                   : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
@@ -414,8 +422,30 @@ export const PropertyList: React.FC<PropertyListProps> = ({
               >
                 {allPropertiesNeeded.filter(r => r.status !== 'cancelled').length}
               </span>
-              <span className="hidden md:inline text-[10px] text-teal-700 font-semibold bg-teal-50 px-1.5 py-0.2 rounded border border-teal-200/50">
+              <span className="hidden lg:inline text-[10px] text-teal-700 font-semibold bg-teal-50 px-1.5 py-0.2 rounded border border-teal-200/50">
                 Tenant Requests
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setMainListingMode('classifieds')}
+              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
+                mainListingMode === 'classifieds'
+                  ? 'bg-white text-amber-950 shadow-xs border border-amber-200/80 ring-1 ring-amber-500/20'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+              }`}
+            >
+              <Megaphone className="w-4 h-4 text-amber-600" />
+              <span>Classified Ads</span>
+              <span
+                className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
+                  mainListingMode === 'classifieds'
+                    ? 'bg-amber-100 text-amber-900'
+                    : 'bg-slate-200 text-slate-700'
+                }`}
+              >
+                {allActiveAds.length}
               </span>
             </button>
           </div>
@@ -433,7 +463,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                   <span>+ Add Property Listing</span>
                 </button>
               )
-            ) : (
+            ) : mainListingMode === 'needed' ? (
               canPostPropertyNeeded && (
                 <button
                   type="button"
@@ -444,7 +474,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                   <span>+ Create Rental Property Needed</span>
                 </button>
               )
-            )}
+            ) : null}
           </div>
         </div>
 
@@ -551,7 +581,9 @@ export const PropertyList: React.FC<PropertyListProps> = ({
               placeholder={
                 mainListingMode === 'available'
                   ? 'Search suburb (Avondale, Hillside...), city, or features...'
-                  : 'Search tenant requests: "1 room", "2 bedroom flat", suburb, or budget...'
+                  : mainListingMode === 'needed'
+                  ? 'Search tenant requests: "1 room", "2 bedroom flat", suburb, or budget...'
+                  : 'Search classified & promotional adverts by title, description, or contact...'
               }
               value={searchQuery}
               onChange={e => setSearchQuery(e.target.value)}
@@ -568,22 +600,24 @@ export const PropertyList: React.FC<PropertyListProps> = ({
           </div>
 
           {/* Filter Button */}
-          <button
-            onClick={() => setShowFilterDrawer(true)}
-            className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition shadow-2xs ${
-              activeFiltersCount > 0
-                ? 'bg-emerald-700 text-white border-emerald-700'
-                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Filters</span>
-            {activeFiltersCount > 0 && (
-              <span className="w-4 h-4 rounded-full bg-white text-emerald-800 text-[10px] font-bold flex items-center justify-center">
-                {activeFiltersCount}
-              </span>
-            )}
-          </button>
+          {mainListingMode !== 'classifieds' && (
+            <button
+              onClick={() => setShowFilterDrawer(true)}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition shadow-2xs ${
+                activeFiltersCount > 0
+                  ? 'bg-emerald-700 text-white border-emerald-700'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Filters</span>
+              {activeFiltersCount > 0 && (
+                <span className="w-4 h-4 rounded-full bg-white text-emerald-800 text-[10px] font-bold flex items-center justify-center">
+                  {activeFiltersCount}
+                </span>
+              )}
+            </button>
+          )}
 
           {/* Add Listing Button for Landlords, Property Managers, Agents & Admins (Mobile shortcut) */}
           {mainListingMode === 'available' && canAddPropertyListing && (
@@ -619,10 +653,15 @@ export const PropertyList: React.FC<PropertyListProps> = ({
                   ? 'rental listings'
                   : 'available properties'}
               </>
-            ) : (
+            ) : mainListingMode === 'needed' ? (
               <>
                 Showing <span className="font-bold text-teal-900">{filteredPropertiesNeeded.length}</span>{' '}
                 tenant accommodation requests
+              </>
+            ) : (
+              <>
+                Showing <span className="font-bold text-amber-900">{allActiveAds.length}</span>{' '}
+                active global classified & promotional adverts
               </>
             )}
           </p>
@@ -704,6 +743,35 @@ export const PropertyList: React.FC<PropertyListProps> = ({
               </button>
             </div>
           )}
+
+          {/* Global Classified Adverts Preview Strip on Available Listings View */}
+          {allActiveAds.filter(a => a.category === 'classified').length > 0 && (
+            <div className="mt-6 pt-5 border-t border-slate-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Megaphone className="w-4 h-4 text-amber-600" />
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    Global Classified Adverts
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMainListingMode('classifieds');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className="text-xs font-bold text-emerald-700 hover:underline cursor-pointer"
+                >
+                  View All ({allActiveAds.length}) →
+                </button>
+              </div>
+              <ClassifiedAdsSection
+                searchQuery={searchQuery}
+                initialCategory="classified"
+                hideHeader
+              />
+            </div>
+          )}
         </>
       )}
 
@@ -749,6 +817,11 @@ export const PropertyList: React.FC<PropertyListProps> = ({
             </div>
           )}
         </>
+      )}
+
+      {/* MODE 3: GLOBAL CLASSIFIED & PROMOTIONAL ADS */}
+      {mainListingMode === 'classifieds' && (
+        <ClassifiedAdsSection searchQuery={searchQuery} />
       )}
 
       {/* Make an Offer Modal for Landlords, Owners & Agents */}

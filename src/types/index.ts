@@ -394,6 +394,7 @@ export interface ClassifiedAd {
   title: string;
   description: string;
   imageUrl: string;
+  imageSourceType?: 'upload' | 'url' | 'default';
   contactName: string;
   contactPhone: string;
   contactEmail?: string;
@@ -401,6 +402,7 @@ export interface ClassifiedAd {
   category: 'promotional' | 'classified';
   active: boolean;
   createdAt: number;
+  updatedAt?: number;
 }
 
 export interface OfflineQueueItem {

@@ -181,22 +181,34 @@ class FirebaseSyncService {
     );
     this.publicUnsubscribers.push(unsubNeeded);
 
-    // 4. Real-time Classified Ads & Promotional Banners Listener
+    // 4. Real-time Classified Ads & Promotional Banners Listener (global to all users and guests)
     const adsPath = 'classifiedAds';
     const unsubAds = onSnapshot(
-      collection(firestoreDb, adsPath),
+      query(collection(firestoreDb, adsPath), limit(200)),
       async snapshot => {
         try {
           const ads: ClassifiedAd[] = [];
+          const remoteIds = new Set<string>();
           snapshot.forEach(docSnap => {
-            ads.push(docSnap.data() as ClassifiedAd);
+            const data = docSnap.data() as ClassifiedAd;
+            ads.push(data);
+            remoteIds.add(docSnap.id);
           });
 
-          snapshot.docChanges().forEach(async change => {
-            if (change.type === 'removed') {
-              await dexieDb.classifiedAds.delete(change.doc.id);
+          // Remove any ads deleted from Firestore (unless pending local offline upload)
+          if (!snapshot.metadata.fromCache) {
+            const pendingQueue = await dexieDb.offlineQueue
+              .where('actionType')
+              .equals('save_classified_ad')
+              .toArray();
+            const pendingIds = new Set(pendingQueue.map(q => q.payload?.id).filter(Boolean));
+            const localAds = await dexieDb.classifiedAds.toArray();
+            for (const localAd of localAds) {
+              if (!remoteIds.has(localAd.id) && !pendingIds.has(localAd.id)) {
+                await dexieDb.classifiedAds.delete(localAd.id);
+              }
             }
-          });
+          }
 
           if (ads.length > 0) {
             await dexieDb.classifiedAds.bulkPut(ads);
