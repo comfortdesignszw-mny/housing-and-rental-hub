@@ -28,21 +28,38 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    function isVerifiedEmail() {
-      return isSignedIn() && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'google.com');
+    function isVerifiedBootstrapEmail() {
+      return isSignedIn() &&
+        request.auth.token.email == 'comfort.designszw@gmail.com' &&
+        (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'google.com');
     }
 
     function isAdmin() {
       return isSignedIn() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email == 'comfort.designszw@gmail.com'
+        isVerifiedBootstrapEmail()
+      );
+    }
+
+    function isAccountActive() {
+      return isSignedIn() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        !('accountStatus' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus == 'active'
       );
     }
 
     // 1. Users collection
     function isValidUser(data) {
       return data.keys().hasAll(['id', 'name', 'email', 'role', 'createdAt']) &&
-        data.keys().hasOnly(['id', 'name', 'email', 'phone', 'whatsappNumber', 'role', 'avatar', 'verified', 'createdAt', 'bio', 'city', 'companyName', 'birthDate', 'age', 'ageConfirmed', 'whatsappNotificationsEnabled', 'emailNotificationsEnabled', 'subscriptionTier', 'subscriptionStatus', 'subscriptionRenewsAt', 'subscriptionAutoRenew', 'notificationSettings']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'email', 'phone', 'whatsappNumber', 'role', 'avatar',
+          'verified', 'accountStatus', 'suspendedReason', 'verifiedByAdminAt',
+          'createdAt', 'bio', 'city', 'companyName', 'birthDate', 'age',
+          'ageConfirmed', 'whatsappNotificationsEnabled', 'emailNotificationsEnabled',
+          'subscriptionTier', 'subscriptionStatus', 'subscriptionRenewsAt',
+          'subscriptionAutoRenew', 'notificationSettings'
+        ]) &&
         data.id is string && data.id.size() <= 128 &&
         data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
         data.email is string && data.email.size() <= 150 &&
@@ -53,6 +70,9 @@ service cloud.firestore {
         (!('companyName' in data) || (data.companyName is string && data.companyName.size() <= 150)) &&
         (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 500000)) &&
         (!('verified' in data) || (data.verified is bool)) &&
+        (!('accountStatus' in data) || (data.accountStatus in ['active', 'suspended', 'banned'])) &&
+        (!('suspendedReason' in data) || (data.suspendedReason is string && data.suspendedReason.size() <= 500)) &&
+        (!('verifiedByAdminAt' in data) || (data.verifiedByAdminAt is number)) &&
         (!('bio' in data) || (data.bio is string && data.bio.size() <= 1000)) &&
         (!('city' in data) || (data.city is string && data.city.size() <= 100)) &&
         (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 30)) &&
@@ -69,23 +89,28 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow get: if isSignedIn() && (isOwner(userId) || isAdmin());
-      // Admin can list users to view registered users and their roles
       allow list: if isAdmin();
-      
-      // Create user: Owner must match auth uid; role cannot be self-assigned to admin unless user is authorized bootstrap email
-      allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId && isValidUser(incoming()) && (
-        (incoming().role != 'admin') || (request.auth.token.email == 'comfort.designszw@gmail.com')
-      );
 
-      // Update user: Owner can update profile fields, but only Admin can change role
+      // Users can only create their own record; cannot self-elevate to admin or self-verify
+      allow create: if isSignedIn() && isValidId(userId) && request.auth.uid == userId && isValidUser(incoming()) &&
+        incoming().id == userId &&
+        (!('accountStatus' in incoming()) || incoming().accountStatus == 'active') &&
+        (!('verified' in incoming()) || incoming().verified == false || isVerifiedBootstrapEmail()) &&
+        (incoming().role != 'admin' || isVerifiedBootstrapEmail());
+
+      // Owners can update profile fields only; only Admin can alter role, verified status, or accountStatus
       allow update: if isSignedIn() && isValidId(userId) && (
         isAdmin() ||
         (
           isOwner(userId) &&
+          isAccountActive() &&
           isValidUser(incoming()) &&
           incoming().id == existing().id &&
+          incoming().email == existing().email &&
           incoming().createdAt == existing().createdAt &&
           incoming().role == existing().role &&
+          (!('verified' in incoming()) || ('verified' in existing() && incoming().verified == existing().verified)) &&
+          (!('accountStatus' in incoming()) || ('accountStatus' in existing() && incoming().accountStatus == existing().accountStatus)) &&
           incoming().diff(existing()).affectedKeys().hasOnly([
             'name', 'phone', 'whatsappNumber', 'bio', 'city', 'avatar', 'companyName',
             'birthDate', 'age', 'ageConfirmed', 'whatsappNotificationsEnabled', 'emailNotificationsEnabled',
@@ -98,15 +123,22 @@ service cloud.firestore {
       allow delete: if isSignedIn() && (isOwner(userId) || isAdmin());
     }
 
-    // 2. Admins collection
+    // 2. Admins collection (No public read or listing; bootstrap admin can register self)
     match /admins/{adminId} {
-      allow read: if isSignedIn();
-      allow write: if isAdmin();
+      allow get: if isSignedIn() && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isValidId(adminId) && (
+        isAdmin() ||
+        (request.auth.uid == adminId && isVerifiedBootstrapEmail())
+      );
+      allow delete: if isAdmin();
     }
 
-    // 3. Properties collection
+    // 3. Properties collection (Public listings without owner PII; max 3 photos)
     function isValidProperty(data) {
       return data.keys().hasAll(['id', 'landlordId', 'name', 'propertyType', 'city', 'suburb', 'createdAt', 'updatedAt']) &&
+        !('landlordPhone' in data) &&
+        !('landlordEmail' in data) &&
         data.id is string && data.id.size() <= 128 &&
         data.landlordId is string && data.landlordId.size() <= 128 &&
         data.name is string && data.name.size() > 0 && data.name.size() <= 150 &&
@@ -116,51 +148,105 @@ service cloud.firestore {
         (!('listingCategory' in data) || data.listingCategory in ['rental', 'sale']) &&
         (!('paymentType' in data) || (data.paymentType is string && data.paymentType.size() <= 100)) &&
         (!('rentBasis' in data) || (data.rentBasis is string && data.rentBasis.size() <= 100)) &&
+        (!('moderationStatus' in data) || data.moderationStatus in ['active', 'hidden_by_admin', 'removed']) &&
         data.city is string && data.city.size() <= 50 &&
         data.suburb is string && data.suburb.size() <= 100 &&
         data.createdAt is number && data.updatedAt is number &&
         (!('description' in data) || (data.description is string && data.description.size() <= 5000)) &&
-        (!('photos' in data) || (data.photos is list && data.photos.size() <= 20)) &&
+        (!('photos' in data) || (data.photos is list && data.photos.size() <= 3)) &&
         (!('amenities' in data) || (data.amenities is list && data.amenities.size() <= 30));
     }
 
     match /properties/{propertyId} {
-      // Public listings can be viewed/listed by any authenticated user or guests
-      allow get, list: if true;
+      // Public non-PII property catalog readable globally by visitors & signed-in users
+      allow get, list: if resource.data.id is string;
 
-      allow create: if isValidId(propertyId) && isValidProperty(incoming()) && (
-        isSignedIn() ||
-        incoming().landlordId.matches('^(user_landlord|mock_|seed_|guest_).*') ||
-        isAdmin()
-      );
+      // Only active authenticated owners or admin can create; owners cannot forge landlordId
+      allow create: if isSignedIn() && isAccountActive() && isValidId(propertyId) && isValidProperty(incoming()) &&
+        incoming().id == propertyId &&
+        (incoming().landlordId == request.auth.uid || isAdmin()) &&
+        (!('moderationStatus' in incoming()) || incoming().moderationStatus == 'active' || isAdmin());
 
+      // Admin, listing owner, strict +1 view counter, or signed-in rating update
       allow update: if isValidId(propertyId) && (
-        // Allow visitors to record view count and user ratings
+        isAdmin() ||
         (
-          incoming().diff(existing()).affectedKeys().hasOnly(['views']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'ratingCount']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['views', 'rating', 'ratingCount', 'updatedAt'])
+          isSignedIn() &&
+          isAccountActive() &&
+          existing().landlordId == request.auth.uid &&
+          incoming().id == existing().id &&
+          incoming().landlordId == existing().landlordId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidProperty(incoming()) &&
+          (!('moderationStatus' in incoming()) || ('moderationStatus' in existing() && incoming().moderationStatus == existing().moderationStatus))
         ) ||
         (
-          isValidProperty(incoming()) && (
-            isAdmin() ||
-            isSignedIn() ||
-            existing().landlordId.matches('^(user_landlord|mock_|seed_|guest_).*') ||
-            !('landlordId' in existing())
-          )
+          incoming().diff(existing()).affectedKeys().hasOnly(['views']) &&
+          incoming().views is number &&
+          incoming().views == existing().views + 1
+        ) ||
+        (
+          isSignedIn() &&
+          isAccountActive() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['rating', 'ratingCount']) &&
+          incoming().rating is number && incoming().rating >= 1 && incoming().rating <= 5 &&
+          incoming().ratingCount is number &&
+          incoming().ratingCount == (('ratingCount' in existing()) ? existing().ratingCount + 1 : 1)
         )
       );
 
-      allow delete: if isValidId(propertyId) && (
-        isAdmin() ||
-        (isSignedIn() && (existing().landlordId == request.auth.uid || !('landlordId' in existing()))) ||
-        existing().landlordId.matches('^(user_landlord|mock_|seed_|guest_).*')
+      allow delete: if isValidId(propertyId) && isSignedIn() && (
+        isAdmin() || existing().landlordId == request.auth.uid
       );
     }
 
-    // 4. Roommate Profiles
+    // 3b, 4b, 13b. Isolated Contact Collections (Never publicly listable; authenticated get only)
+    function isValidContactRecord(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'phone', 'whatsappNumber', 'email', 'updatedAt']) &&
+        data.id is string && data.id.size() <= 128 &&
+        data.ownerId is string && data.ownerId.size() <= 128 &&
+        data.updatedAt is number &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 40)) &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 150));
+    }
+
+    match /propertyContacts/{propertyId} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isSignedIn() && isAccountActive() && isValidId(propertyId) && isValidContactRecord(incoming()) &&
+        incoming().id == propertyId && (incoming().ownerId == request.auth.uid || isAdmin());
+      allow update: if isSignedIn() && isValidId(propertyId) && isValidContactRecord(incoming()) &&
+        (isAdmin() || (existing().ownerId == request.auth.uid && incoming().ownerId == existing().ownerId));
+      allow delete: if isSignedIn() && isValidId(propertyId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    match /roommateContacts/{profileId} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isSignedIn() && isAccountActive() && isValidId(profileId) && isValidContactRecord(incoming()) &&
+        incoming().id == profileId && (incoming().ownerId == request.auth.uid || isAdmin());
+      allow update: if isSignedIn() && isValidId(profileId) && isValidContactRecord(incoming()) &&
+        (isAdmin() || (existing().ownerId == request.auth.uid && incoming().ownerId == existing().ownerId));
+      allow delete: if isSignedIn() && isValidId(profileId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    match /propertyNeededContacts/{requestId} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+      allow create: if isSignedIn() && isAccountActive() && isValidId(requestId) && isValidContactRecord(incoming()) &&
+        incoming().id == requestId && (incoming().ownerId == request.auth.uid || isAdmin());
+      allow update: if isSignedIn() && isValidId(requestId) && isValidContactRecord(incoming()) &&
+        (isAdmin() || (existing().ownerId == request.auth.uid && incoming().ownerId == existing().ownerId));
+      allow delete: if isSignedIn() && isValidId(requestId) && (isAdmin() || existing().ownerId == request.auth.uid);
+    }
+
+    // 4. Roommate Profiles (Public matching profiles without phone/email PII)
     function isValidRoommate(data) {
       return data.keys().hasAll(['id', 'userId', 'name', 'budgetUsd', 'createdAt']) &&
+        !('phone' in data) &&
+        !('email' in data) &&
         data.id is string && data.id.size() <= 128 &&
         data.userId is string && data.userId.size() <= 128 &&
         data.name is string && data.name.size() <= 100 &&
@@ -169,15 +255,18 @@ service cloud.firestore {
     }
 
     match /roommateProfiles/{profileId} {
-      allow get, list: if true;
+      allow get, list: if resource.data.id is string;
 
-      allow create: if isSignedIn() && isValidId(profileId) && isValidRoommate(incoming()) &&
+      allow create: if isSignedIn() && isAccountActive() && isValidId(profileId) && isValidRoommate(incoming()) &&
+        incoming().id == profileId &&
         (incoming().userId == request.auth.uid || isAdmin());
 
       allow update: if isSignedIn() && isValidId(profileId) && isValidRoommate(incoming()) && (
         isAdmin() ||
         (
+          isAccountActive() &&
           existing().userId == request.auth.uid &&
+          incoming().id == existing().id &&
           incoming().userId == existing().userId &&
           incoming().createdAt == existing().createdAt
         )
@@ -200,30 +289,33 @@ service cloud.firestore {
     }
 
     match /applications/{applicationId} {
-      allow get: if isSignedIn() && (
+      allow get, list: if isSignedIn() && (
         resource.data.applicantId == request.auth.uid ||
         resource.data.landlordId == request.auth.uid ||
         isAdmin()
       );
 
-      allow list: if isSignedIn() && (
-        resource.data.applicantId == request.auth.uid ||
-        resource.data.landlordId == request.auth.uid ||
-        isAdmin()
-      );
+      allow create: if isSignedIn() && isAccountActive() && isValidId(applicationId) && isValidApplication(incoming()) &&
+        incoming().id == applicationId &&
+        incoming().status == 'pending' &&
+        (incoming().applicantId == request.auth.uid || isAdmin());
 
-      allow create: if isValidId(applicationId) && isValidApplication(incoming()) &&
-        incoming().status == 'pending' && (
-          isSignedIn() ||
-          incoming().applicantId.matches('^(guest_|user_|app_).*') ||
-          isAdmin()
-        );
-
-      allow update: if isValidId(applicationId) && isValidApplication(incoming()) && (
+      allow update: if isSignedIn() && isValidId(applicationId) && (
         isAdmin() ||
-        isSignedIn() ||
-        existing().applicantId.matches('^(guest_|user_).*') ||
-        existing().landlordId.matches('^(user_landlord|mock_|seed_).*')
+        (
+          existing().landlordId == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+          incoming().status in ['approved', 'rejected']
+        ) ||
+        (
+          existing().applicantId == request.auth.uid &&
+          existing().status == 'pending' &&
+          isValidApplication(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().applicantId == existing().applicantId &&
+          incoming().landlordId == existing().landlordId &&
+          incoming().propertyId == existing().propertyId
+        )
       );
 
       allow delete: if isSignedIn() && (
@@ -231,7 +323,7 @@ service cloud.firestore {
       );
     }
 
-    // 6. Direct Messages (WhatsApp-like Realtime Chat)
+    // 6. Direct Messages
     function isValidMessage(data) {
       return data.keys().hasAll(['id', 'conversationId', 'senderId', 'recipientId', 'status', 'timestamp']) &&
         data.id is string && data.id.size() <= 128 &&
@@ -246,25 +338,19 @@ service cloud.firestore {
     }
 
     match /messages/{messageId} {
-      allow get: if isSignedIn() && (
+      allow get, list: if isSignedIn() && (
         resource.data.senderId == request.auth.uid ||
         resource.data.recipientId == request.auth.uid ||
         isAdmin()
       );
 
-      allow list: if isSignedIn() && (
-        resource.data.senderId == request.auth.uid ||
-        resource.data.recipientId == request.auth.uid ||
-        isAdmin()
-      );
-
-      allow create: if isSignedIn() && isValidId(messageId) && isValidMessage(incoming()) &&
+      allow create: if isSignedIn() && isAccountActive() && isValidId(messageId) && isValidMessage(incoming()) &&
+        incoming().id == messageId &&
         incoming().senderId == request.auth.uid;
 
       allow update: if isSignedIn() && isValidId(messageId) && (
         isAdmin() ||
         (
-          // Recipient can mark status as 'delivered' or 'read' (read receipts)
           existing().recipientId == request.auth.uid &&
           incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
           incoming().status in ['delivered', 'read']
@@ -276,19 +362,19 @@ service cloud.firestore {
 
     // 7. Conversations
     match /conversations/{conversationId} {
-      allow get: if isSignedIn() && (
+      allow get, list: if isSignedIn() && (
         resource.data.participantIds.hasAny([request.auth.uid]) ||
         isAdmin()
       );
 
-      allow list: if isSignedIn() && (
-        resource.data.participantIds.hasAny([request.auth.uid]) ||
-        isAdmin()
-      );
-
-      allow create, update: if isSignedIn() && isValidId(conversationId) && (
+      allow create: if isSignedIn() && isAccountActive() && isValidId(conversationId) && (
         isAdmin() ||
         incoming().participantIds.hasAny([request.auth.uid])
+      );
+
+      allow update: if isSignedIn() && isValidId(conversationId) && (
+        isAdmin() ||
+        existing().participantIds.hasAny([request.auth.uid])
       );
 
       allow delete: if isAdmin();
@@ -301,10 +387,16 @@ service cloud.firestore {
         isAdmin()
       );
 
-      allow create, update, delete: if isSignedIn() && (
-        isAdmin() ||
-        (incoming().landlordId == request.auth.uid) ||
-        (resource != null && resource.data.landlordId == request.auth.uid)
+      allow create: if isSignedIn() && isAccountActive() && isValidId(tenantId) && (
+        isAdmin() || incoming().landlordId == request.auth.uid
+      );
+
+      allow update: if isSignedIn() && isValidId(tenantId) && (
+        isAdmin() || (existing().landlordId == request.auth.uid && incoming().landlordId == existing().landlordId)
+      );
+
+      allow delete: if isSignedIn() && isValidId(tenantId) && (
+        isAdmin() || existing().landlordId == request.auth.uid
       );
     }
 
@@ -316,10 +408,16 @@ service cloud.firestore {
         isAdmin()
       );
 
-      allow create, update, delete: if isSignedIn() && (
-        isAdmin() ||
-        (incoming().landlordId == request.auth.uid) ||
-        (resource != null && resource.data.landlordId == request.auth.uid)
+      allow create: if isSignedIn() && isAccountActive() && isValidId(paymentId) && (
+        isAdmin() || incoming().landlordId == request.auth.uid
+      );
+
+      allow update: if isSignedIn() && isValidId(paymentId) && (
+        isAdmin() || (existing().landlordId == request.auth.uid && incoming().landlordId == existing().landlordId)
+      );
+
+      allow delete: if isSignedIn() && isValidId(paymentId) && (
+        isAdmin() || existing().landlordId == request.auth.uid
       );
     }
 
@@ -331,10 +429,16 @@ service cloud.firestore {
         isAdmin()
       );
 
-      allow create, update, delete: if isSignedIn() && (
-        isAdmin() ||
-        (incoming().landlordId == request.auth.uid) ||
-        (resource != null && resource.data.landlordId == request.auth.uid)
+      allow create: if isSignedIn() && isAccountActive() && isValidId(leaseId) && (
+        isAdmin() || incoming().landlordId == request.auth.uid
+      );
+
+      allow update: if isSignedIn() && isValidId(leaseId) && (
+        isAdmin() || (existing().landlordId == request.auth.uid && incoming().landlordId == existing().landlordId)
+      );
+
+      allow delete: if isSignedIn() && isValidId(leaseId) && (
+        isAdmin() || existing().landlordId == request.auth.uid
       );
     }
 
@@ -346,16 +450,16 @@ service cloud.firestore {
         isAdmin()
       );
 
-      allow create: if isSignedIn() && isValidId(requestId) && (
+      allow create: if isSignedIn() && isAccountActive() && isValidId(requestId) && (
         incoming().tenantId == request.auth.uid ||
         incoming().landlordId == request.auth.uid ||
         isAdmin()
       );
 
-      allow update: if isSignedIn() && (
+      allow update: if isSignedIn() && isValidId(requestId) && (
         isAdmin() ||
-        existing().landlordId == request.auth.uid ||
-        existing().tenantId == request.auth.uid
+        (existing().landlordId == request.auth.uid && incoming().landlordId == existing().landlordId) ||
+        (existing().tenantId == request.auth.uid && incoming().tenantId == existing().tenantId)
       );
 
       allow delete: if isAdmin() || (isSignedIn() && existing().landlordId == request.auth.uid);
@@ -363,21 +467,32 @@ service cloud.firestore {
 
     // 12. Notifications
     match /notifications/{notificationId} {
-      allow read, update, delete: if isSignedIn() && (
+      allow read: if isSignedIn() && (
         resource.data.userId == request.auth.uid ||
         isAdmin()
       );
 
-      allow create: if isSignedIn() || (!isSignedIn() && isValidId(notificationId));
+      allow create: if isSignedIn() && isValidId(notificationId) &&
+        incoming().keys().hasAll(['id', 'userId', 'title', 'message', 'type', 'read', 'timestamp']) &&
+        incoming().id == notificationId &&
+        incoming().userId is string &&
+        incoming().read == false;
+
+      allow update, delete: if isSignedIn() && (
+        resource.data.userId == request.auth.uid ||
+        isAdmin()
+      );
     }
 
-    // 13. Tenant Properties Needed Requests
+    // 13. Tenant Properties Needed Requests (Non-PII public specs; contacts isolated in /propertyNeededContacts)
     function isValidPropertyNeeded(data) {
-      return data.keys().hasAll(['id', 'tenantId', 'tenantName', 'tenantPhone', 'propertyTypeNeeded', 'locationPreferred', 'budgetUsd', 'createdAt', 'status']) &&
+      return data.keys().hasAll(['id', 'tenantId', 'tenantName', 'propertyTypeNeeded', 'locationPreferred', 'budgetUsd', 'createdAt', 'status']) &&
+        !('tenantPhone' in data) &&
+        !('tenantWhatsApp' in data) &&
+        !('tenantEmail' in data) &&
         data.id is string && data.id.size() <= 128 &&
         data.tenantId is string && data.tenantId.size() <= 128 &&
         data.tenantName is string && data.tenantName.size() <= 150 &&
-        data.tenantPhone is string && data.tenantPhone.size() <= 50 &&
         data.propertyTypeNeeded is string && data.propertyTypeNeeded.size() <= 100 &&
         data.locationPreferred is string && data.locationPreferred.size() <= 150 &&
         data.budgetUsd is number && data.budgetUsd >= 0 &&
@@ -386,34 +501,58 @@ service cloud.firestore {
     }
 
     match /propertiesNeeded/{requestId} {
-      allow get, list: if true;
+      allow get, list: if resource.data.status in ['active', 'found', 'fulfilled'];
 
-      allow create: if isValidId(requestId) && isValidPropertyNeeded(incoming()) && (
-        isSignedIn() ||
-        incoming().tenantId.matches('^(guest_|user_|tenant_).*') ||
-        isAdmin()
-      );
+      allow create: if isSignedIn() && isAccountActive() && isValidId(requestId) && isValidPropertyNeeded(incoming()) &&
+        incoming().id == requestId &&
+        (incoming().tenantId == request.auth.uid || isAdmin());
 
       allow update: if isValidId(requestId) && (
         isAdmin() ||
-        isSignedIn() ||
-        existing().tenantId.matches('^(guest_|user_|tenant_).*')
+        (
+          isSignedIn() &&
+          isAccountActive() &&
+          existing().tenantId == request.auth.uid &&
+          incoming().id == existing().id &&
+          incoming().tenantId == existing().tenantId &&
+          incoming().createdAt == existing().createdAt &&
+          isValidPropertyNeeded(incoming())
+        ) ||
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['views']) &&
+          incoming().views is number &&
+          incoming().views == (('views' in existing()) ? existing().views + 1 : 1)
+        ) ||
+        (
+          isSignedIn() &&
+          isAccountActive() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['offersCount', 'updatedAt']) &&
+          incoming().offersCount is number &&
+          incoming().offersCount == (('offersCount' in existing()) ? existing().offersCount + 1 : 1)
+        )
       );
 
-      allow delete: if isValidId(requestId) && (
-        isAdmin() ||
-        (isSignedIn() && existing().tenantId == request.auth.uid) ||
-        existing().tenantId.matches('^(guest_|user_|tenant_).*')
+      allow delete: if isValidId(requestId) && isSignedIn() && (
+        isAdmin() || existing().tenantId == request.auth.uid
       );
     }
 
-    // 14. Saved Properties Needed (Hearts / Likes)
+    // 14. Saved Properties Needed (User-owned only)
     match /savedPropertiesNeeded/{savedId} {
-      allow get, list: if true;
-      allow create, update, delete: if true;
+      allow get, list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid || isAdmin()
+      );
+      allow create: if isSignedIn() && isValidId(savedId) &&
+        incoming().id == savedId &&
+        incoming().userId == request.auth.uid &&
+        incoming().propertyNeededId is string &&
+        incoming().savedAt is number;
+      allow update, delete: if isSignedIn() && isValidId(savedId) && (
+        isAdmin() || existing().userId == request.auth.uid
+      );
     }
 
-    // 15. Property Owners Offers to Tenants
+    // 15. Property Owners Offers to Tenants (Participant-only access)
     function isValidPropertyOffer(data) {
       return data.keys().hasAll(['id', 'propertyNeededId', 'tenantId', 'landlordId', 'propertyName', 'rentUsd', 'createdAt', 'status']) &&
         data.id is string && data.id.size() <= 128 &&
@@ -427,29 +566,39 @@ service cloud.firestore {
     }
 
     match /propertyOffers/{offerId} {
-      allow get, list: if true;
-
-      allow create: if isValidId(offerId) && isValidPropertyOffer(incoming()) && (
-        isSignedIn() ||
-        incoming().landlordId.matches('^(user_|guest_|landlord_|agent_).*') ||
+      allow get, list: if isSignedIn() && (
+        resource.data.tenantId == request.auth.uid ||
+        resource.data.landlordId == request.auth.uid ||
         isAdmin()
       );
 
-      allow update: if isValidId(offerId) && (
+      allow create: if isSignedIn() && isAccountActive() && isValidId(offerId) && isValidPropertyOffer(incoming()) &&
+        incoming().id == offerId &&
+        incoming().status == 'pending' &&
+        (incoming().landlordId == request.auth.uid || isAdmin());
+
+      allow update: if isSignedIn() && isValidId(offerId) && (
         isAdmin() ||
-        isSignedIn() ||
-        existing().tenantId.matches('^(guest_|user_|tenant_).*') ||
-        existing().landlordId.matches('^(user_|guest_|landlord_|agent_).*')
+        (
+          existing().tenantId == request.auth.uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+          incoming().status in ['accepted', 'declined']
+        ) ||
+        (
+          existing().landlordId == request.auth.uid &&
+          isValidPropertyOffer(incoming()) &&
+          incoming().id == existing().id &&
+          incoming().tenantId == existing().tenantId &&
+          incoming().landlordId == existing().landlordId
+        )
       );
 
-      allow delete: if isValidId(offerId) && (
-        isAdmin() ||
-        (isSignedIn() && (existing().landlordId == request.auth.uid || existing().tenantId == request.auth.uid)) ||
-        existing().landlordId.matches('^(user_|guest_|landlord_|agent_).*')
+      allow delete: if isSignedIn() && isValidId(offerId) && (
+        isAdmin() || existing().landlordId == request.auth.uid || existing().tenantId == request.auth.uid
       );
     }
 
-    // 16. Classified Ads & Promotional Banners
+    // 16. Classified Ads & Promotional Banners (Admin-only write, public read for active banners)
     function isValidClassifiedAd(data) {
       return data.keys().hasAll(['id', 'adminId', 'title', 'description', 'imageUrl', 'contactName', 'contactPhone', 'category', 'active', 'createdAt']) &&
         data.keys().hasOnly(['id', 'adminId', 'title', 'description', 'imageUrl', 'imageSourceType', 'contactName', 'contactPhone', 'whatsappNumber', 'contactEmail', 'category', 'active', 'createdAt', 'updatedAt']) &&
@@ -470,8 +619,7 @@ service cloud.firestore {
     }
 
     match /classifiedAds/{adId} {
-      // Global view for every signed-in user and guest
-      allow get, list: if true;
+      allow get, list: if resource.data.active == true || isAdmin();
 
       allow create: if isAdmin() && isValidId(adId) && isValidClassifiedAd(incoming()) &&
         incoming().id == adId &&
@@ -483,6 +631,45 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt;
 
       allow delete: if isAdmin() && isValidId(adId);
+    }
+
+    // 17. Listing Safety Reports (Users can report fake/abusive listings; Admin reviews & acts)
+    function isValidReport(data) {
+      return data.keys().hasAll([
+          'id', 'propertyId', 'propertyTitle', 'landlordId', 'landlordName',
+          'reporterId', 'reporterName', 'reason', 'details', 'status', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'propertyId', 'propertyTitle', 'landlordId', 'landlordName',
+          'reporterId', 'reporterName', 'reporterEmail', 'reason', 'details',
+          'status', 'reviewedByAdminId', 'reviewedAt', 'adminNotes', 'createdAt'
+        ]) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
+        data.propertyId is string && data.propertyId.size() <= 128 &&
+        data.propertyTitle is string && data.propertyTitle.size() <= 150 &&
+        data.landlordId is string && data.landlordId.size() <= 128 &&
+        data.landlordName is string && data.landlordName.size() <= 100 &&
+        data.reporterId is string && data.reporterId.size() <= 128 &&
+        data.reporterName is string && data.reporterName.size() <= 100 &&
+        (!('reporterEmail' in data) || (data.reporterEmail is string && data.reporterEmail.size() <= 150)) &&
+        data.reason in ['fake', 'copyright', 'nudity', 'sexual_harassment', 'public_unrest', 'other'] &&
+        data.details is string && data.details.size() >= 3 && data.details.size() <= 2000 &&
+        data.status in ['pending', 'approved_suspended', 'approved_banned', 'dismissed'] &&
+        (!('reviewedByAdminId' in data) || (data.reviewedByAdminId is string && data.reviewedByAdminId.size() <= 128)) &&
+        (!('reviewedAt' in data) || (data.reviewedAt is number)) &&
+        (!('adminNotes' in data) || (data.adminNotes is string && data.adminNotes.size() <= 1000)) &&
+        data.createdAt is number;
+    }
+
+    match /reports/{reportId} {
+      allow get, list: if isAdmin() || (isSignedIn() && resource.data.reporterId == request.auth.uid);
+
+      allow create: if isSignedIn() && isAccountActive() && isValidId(reportId) && isValidReport(incoming()) &&
+        incoming().id == reportId &&
+        incoming().reporterId == request.auth.uid &&
+        incoming().status == 'pending';
+
+      allow update, delete: if isAdmin() && isValidId(reportId);
     }
   }
 }

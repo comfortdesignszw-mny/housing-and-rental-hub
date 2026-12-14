@@ -4,7 +4,6 @@ import {
   setDoc,
   getDocs,
   getDoc,
-  updateDoc,
   deleteDoc,
   onSnapshot,
   query,
@@ -24,8 +23,29 @@ import {
   PropertyNeeded,
   PropertyOffer,
   ClassifiedAd,
+  ListingReport,
 } from '../types';
 import { notificationService } from './notificationService';
+
+function stripPropertyPII(prop: Property): Property {
+  const { landlordPhone: _lp, landlordEmail: _le, ...rest } = prop as Property & { landlordEmail?: string };
+  return {
+    ...rest,
+    photos: Array.isArray(rest.photos) ? rest.photos.slice(0, 3) : [],
+  };
+}
+
+function stripRoommatePII(room: RoommateProfile): RoommateProfile {
+  const { phone: _p, email: _e, ...rest } = room;
+  return rest;
+}
+
+function stripPropertyNeededPII(req: PropertyNeeded): PropertyNeeded {
+  const { tenantPhone: _tp, tenantWhatsApp: _tw, tenantEmail: _te, ...rest } = req as PropertyNeeded & {
+    tenantEmail?: string;
+  };
+  return rest;
+}
 
 class FirebaseSyncService {
   private publicUnsubscribers: Unsubscribe[] = [];
@@ -47,25 +67,25 @@ class FirebaseSyncService {
       const [propSnap, roomSnap, neededSnap, adSnap] = await Promise.allSettled([
         getDocs(query(collection(firestoreDb, 'properties'), limit(200))),
         getDocs(query(collection(firestoreDb, 'roommateProfiles'), limit(200))),
-        getDocs(query(collection(firestoreDb, 'propertiesNeeded'), limit(200))),
-        getDocs(query(collection(firestoreDb, 'classifiedAds'), limit(200))),
+        getDocs(query(collection(firestoreDb, 'propertiesNeeded'), where('status', 'in', ['active', 'found', 'fulfilled']), limit(200))),
+        getDocs(query(collection(firestoreDb, 'classifiedAds'), where('active', '==', true), limit(200))),
       ]);
 
       if (propSnap.status === 'fulfilled' && !propSnap.value.empty) {
         const props: Property[] = [];
-        propSnap.value.forEach(d => props.push(d.data() as Property));
+        propSnap.value.forEach(d => props.push(stripPropertyPII(d.data() as Property)));
         await dexieDb.properties.bulkPut(props);
       }
 
       if (roomSnap.status === 'fulfilled' && !roomSnap.value.empty) {
         const rooms: RoommateProfile[] = [];
-        roomSnap.value.forEach(d => rooms.push(d.data() as RoommateProfile));
+        roomSnap.value.forEach(d => rooms.push(stripRoommatePII(d.data() as RoommateProfile)));
         await dexieDb.roommateProfiles.bulkPut(rooms);
       }
 
       if (neededSnap.status === 'fulfilled' && !neededSnap.value.empty) {
         const neededList: PropertyNeeded[] = [];
-        neededSnap.value.forEach(d => neededList.push(d.data() as PropertyNeeded));
+        neededSnap.value.forEach(d => neededList.push(stripPropertyNeededPII(d.data() as PropertyNeeded)));
         await dexieDb.propertiesNeeded.bulkPut(neededList);
       }
 
@@ -93,15 +113,14 @@ class FirebaseSyncService {
     // 1. Real-time Properties Listener (all sessions, all devices, including guests)
     const propertiesPath = 'properties';
     const unsubProps = onSnapshot(
-      collection(firestoreDb, propertiesPath),
+      query(collection(firestoreDb, propertiesPath), limit(200)),
       async snapshot => {
         try {
           const props: Property[] = [];
           snapshot.forEach(docSnap => {
-            props.push(docSnap.data() as Property);
+            props.push(stripPropertyPII(docSnap.data() as Property));
           });
 
-          // Only delete specific documents that were explicitly removed on Firestore
           snapshot.docChanges().forEach(async change => {
             if (change.type === 'removed') {
               await dexieDb.properties.delete(change.doc.id);
@@ -124,12 +143,12 @@ class FirebaseSyncService {
     // 2. Real-time Roommate Matching Profiles Listener (all sessions, all devices, including guests)
     const roommatesPath = 'roommateProfiles';
     const unsubRoommates = onSnapshot(
-      collection(firestoreDb, roommatesPath),
+      query(collection(firestoreDb, roommatesPath), limit(200)),
       async snapshot => {
         try {
           const profiles: RoommateProfile[] = [];
           snapshot.forEach(docSnap => {
-            profiles.push(docSnap.data() as RoommateProfile);
+            profiles.push(stripRoommatePII(docSnap.data() as RoommateProfile));
           });
 
           snapshot.docChanges().forEach(async change => {
@@ -151,15 +170,15 @@ class FirebaseSyncService {
     );
     this.publicUnsubscribers.push(unsubRoommates);
 
-    // 3. Real-time Properties Needed Listener (Tenant Accommodation Requests)
+    // 3. Real-time Properties Needed Listener (Tenant Accommodation Requests matching rule filter)
     const neededPath = 'propertiesNeeded';
     const unsubNeeded = onSnapshot(
-      collection(firestoreDb, neededPath),
+      query(collection(firestoreDb, neededPath), where('status', 'in', ['active', 'found', 'fulfilled']), limit(200)),
       async snapshot => {
         try {
           const needed: PropertyNeeded[] = [];
           snapshot.forEach(docSnap => {
-            needed.push(docSnap.data() as PropertyNeeded);
+            needed.push(stripPropertyNeededPII(docSnap.data() as PropertyNeeded));
           });
 
           snapshot.docChanges().forEach(async change => {
@@ -181,10 +200,10 @@ class FirebaseSyncService {
     );
     this.publicUnsubscribers.push(unsubNeeded);
 
-    // 4. Real-time Classified Ads & Promotional Banners Listener (global to all users and guests)
+    // 4. Real-time Classified Ads & Promotional Banners Listener (active public ads for guests/users)
     const adsPath = 'classifiedAds';
     const unsubAds = onSnapshot(
-      query(collection(firestoreDb, adsPath), limit(200)),
+      query(collection(firestoreDb, adsPath), where('active', '==', true), limit(200)),
       async snapshot => {
         try {
           const ads: ClassifiedAd[] = [];
@@ -195,7 +214,6 @@ class FirebaseSyncService {
             remoteIds.add(docSnap.id);
           });
 
-          // Remove any ads deleted from Firestore (unless pending local offline upload)
           if (!snapshot.metadata.fromCache) {
             const pendingQueue = await dexieDb.offlineQueue
               .where('actionType')
@@ -225,8 +243,17 @@ class FirebaseSyncService {
   }
 
   /**
+   * Stops public listeners (e.g. during logout cache wipe before restarting clean public sync)
+   */
+  public stopPublicSync() {
+    this.publicUnsubscribers.forEach(unsub => unsub());
+    this.publicUnsubscribers = [];
+    this.isPublicSyncRunning = false;
+  }
+
+  /**
    * Starts authenticated user-specific listeners:
-   * Real-time encrypted messages, rental applications, user notifications, and admin user directory.
+   * Real-time encrypted messages, rental applications, user notifications, reports, and admin user directory.
    */
   public startUserSync(userId: string, isAdmin: boolean) {
     if (this.currentSyncedUserId === userId) return;
@@ -442,7 +469,7 @@ class FirebaseSyncService {
       );
       this.userUnsubscribers.push(unsubLandlordOffers);
 
-      // 8. Registered Users Directory (Admin RBAC only)
+      // 8. Admin-only listeners: Registered Users, All Classified Ads (including drafts), & Safety Reports
       if (isAdmin) {
         const usersPath = 'users';
         const unsubUsers = onSnapshot(
@@ -461,6 +488,78 @@ class FirebaseSyncService {
           }
         );
         this.userUnsubscribers.push(unsubUsers);
+
+        const adminAdsUnsub = onSnapshot(
+          query(collection(firestoreDb, 'classifiedAds'), limit(200)),
+          async snapshot => {
+            const ads: ClassifiedAd[] = [];
+            snapshot.forEach(docSnap => {
+              ads.push(docSnap.data() as ClassifiedAd);
+            });
+            if (ads.length > 0) {
+              await dexieDb.classifiedAds.bulkPut(ads);
+            }
+          },
+          error => {
+            handleFirestoreError(error, OperationType.LIST, 'classifiedAds');
+          }
+        );
+        this.userUnsubscribers.push(adminAdsUnsub);
+
+        let isInitialReportsLoad = true;
+        const reportsPath = 'reports';
+        const unsubAdminReports = onSnapshot(
+          query(collection(firestoreDb, reportsPath), limit(200)),
+          async snapshot => {
+            const reports: ListingReport[] = [];
+            snapshot.forEach(docSnap => {
+              reports.push(docSnap.data() as ListingReport);
+            });
+            snapshot.docChanges().forEach(async change => {
+              if (change.type === 'removed') {
+                await dexieDb.reports.delete(change.doc.id);
+              } else if (change.type === 'added' && !isInitialReportsLoad) {
+                const rep = change.doc.data() as ListingReport;
+                if (rep.status === 'pending') {
+                  notificationService.dispatchNotification({
+                    id: rep.id,
+                    title: `Safety Report: ${rep.propertyTitle}`,
+                    message: `${rep.reporterName} reported "${rep.propertyTitle}" (${rep.reason}). Review in Settings > Users.`,
+                    type: 'report_submitted',
+                    actionUrl: 'profile?tab=admin',
+                    timestamp: rep.createdAt,
+                  });
+                }
+              }
+            });
+            if (reports.length > 0) {
+              await dexieDb.reports.bulkPut(reports);
+            }
+            isInitialReportsLoad = false;
+          },
+          error => {
+            handleFirestoreError(error, OperationType.LIST, reportsPath);
+          }
+        );
+        this.userUnsubscribers.push(unsubAdminReports);
+      } else {
+        // Non-admins can view their own submitted reports
+        const unsubMyReports = onSnapshot(
+          query(collection(firestoreDb, 'reports'), where('reporterId', '==', userId), limit(50)),
+          async snapshot => {
+            const reports: ListingReport[] = [];
+            snapshot.forEach(docSnap => {
+              reports.push(docSnap.data() as ListingReport);
+            });
+            if (reports.length > 0) {
+              await dexieDb.reports.bulkPut(reports);
+            }
+          },
+          error => {
+            handleFirestoreError(error, OperationType.LIST, 'reports');
+          }
+        );
+        this.userUnsubscribers.push(unsubMyReports);
       }
     } catch (err) {
       console.warn('User sync setup warning:', err);
@@ -476,12 +575,41 @@ class FirebaseSyncService {
     this.currentSyncedUserId = null;
   }
 
+  private itemBelongsToUser(actionType: string, payload: any, currentUid: string): boolean {
+    if (!payload) return false;
+    switch (actionType) {
+      case 'send_message':
+        return payload.senderId === currentUid;
+      case 'create_listing':
+      case 'update_listing':
+        return !payload.landlordId || payload.landlordId === currentUid;
+      case 'submit_application':
+        return payload.applicantId === currentUid;
+      case 'record_payment':
+      case 'submit_maintenance':
+      case 'update_maintenance_status':
+        return payload.landlordId === currentUid || payload.tenantId === currentUid;
+      case 'create_property_needed':
+        return payload.tenantId === currentUid;
+      case 'make_property_offer':
+        return payload.landlordId === currentUid;
+      case 'submit_report':
+        return payload.reporterId === currentUid;
+      case 'save_classified_ad':
+      case 'delete_classified_ad':
+        return true; // guarded by Firestore isAdmin()
+      default:
+        return false;
+    }
+  }
+
   /**
-   * Process pending offline changes from Dexie queue to Firestore
+   * Process pending offline changes from Dexie queue to Firestore with conflict & ownership protection
    */
   public async processOfflineQueue(): Promise<{ processed: number; errors: number }> {
     if (this.isProcessingQueue) return { processed: 0, errors: 0 };
-    if (!navigator.onLine || !auth.currentUser) return { processed: 0, errors: 0 };
+    const activeUid = auth.currentUser?.uid;
+    if (!navigator.onLine || !activeUid) return { processed: 0, errors: 0 };
 
     this.isProcessingQueue = true;
     let processed = 0;
@@ -494,6 +622,11 @@ class FirebaseSyncService {
         .toArray();
 
       for (const item of pendingItems) {
+        if (!this.itemBelongsToUser(item.actionType, item.payload, activeUid)) {
+          await dexieDb.offlineQueue.delete(item.id);
+          continue;
+        }
+
         try {
           await dexieDb.offlineQueue.update(item.id, { status: 'syncing' });
 
@@ -502,14 +635,27 @@ class FirebaseSyncService {
             await setDoc(doc(firestoreDb, 'messages', message.id), message);
             await dexieDb.messages.update(message.id, { status: 'sent' });
           } else if (item.actionType === 'create_listing') {
-            const property = sanitizeForFirestore(item.payload as Property);
+            const property = sanitizeForFirestore(stripPropertyPII(item.payload as Property));
             await setDoc(doc(firestoreDb, 'properties', property.id), property);
           } else if (item.actionType === 'update_listing') {
             const id = item.payload?.id;
             if (id) {
-              const dataToUpdate = item.payload.updates ? item.payload.updates : { ...item.payload };
-              delete dataToUpdate.id;
-              await setDoc(doc(firestoreDb, 'properties', id), sanitizeForFirestore(dataToUpdate), { merge: true });
+              const docRef = doc(firestoreDb, 'properties', id);
+              const remoteSnap = await getDoc(docRef);
+              const remoteUpdatedAt = remoteSnap.exists() ? (remoteSnap.data()?.updatedAt || 0) : 0;
+              if (remoteUpdatedAt > (item.createdAt || 0)) {
+                // Conflict resolution: newer server update wins
+                await dexieDb.properties.put(stripPropertyPII(remoteSnap.data() as Property));
+              } else {
+                const rawUpdate = item.payload.updates ? item.payload.updates : { ...item.payload };
+                delete rawUpdate.id;
+                delete rawUpdate.landlordPhone;
+                delete rawUpdate.landlordEmail;
+                if (Array.isArray(rawUpdate.photos)) {
+                  rawUpdate.photos = rawUpdate.photos.slice(0, 3);
+                }
+                await setDoc(docRef, sanitizeForFirestore(rawUpdate), { merge: true });
+              }
             }
           } else if (item.actionType === 'submit_application') {
             const app = sanitizeForFirestore(item.payload as RentalApplication);
@@ -530,7 +676,7 @@ class FirebaseSyncService {
               await setDoc(doc(firestoreDb, 'maintenanceRequests', id), sanitizeForFirestore(data), { merge: true });
             }
           } else if (item.actionType === 'create_property_needed') {
-            const req = sanitizeForFirestore(item.payload as PropertyNeeded);
+            const req = sanitizeForFirestore(stripPropertyNeededPII(item.payload as PropertyNeeded));
             if (req && req.id) {
               await setDoc(doc(firestoreDb, 'propertiesNeeded', req.id), req, { merge: true });
             }
@@ -548,6 +694,11 @@ class FirebaseSyncService {
             const id = item.payload?.id;
             if (id) {
               await deleteDoc(doc(firestoreDb, 'classifiedAds', id));
+            }
+          } else if (item.actionType === 'submit_report') {
+            const report = sanitizeForFirestore(item.payload as ListingReport);
+            if (report && report.id) {
+              await setDoc(doc(firestoreDb, 'reports', report.id), report);
             }
           }
 

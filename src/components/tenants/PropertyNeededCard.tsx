@@ -14,12 +14,13 @@ import {
   Heart,
   Eye,
   Share2,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { db as firestoreDb } from '../../db/firebase';
-import { doc, setDoc, deleteDoc } from 'firebase/firestore';
+import { doc, setDoc, deleteDoc, getDoc } from 'firebase/firestore';
 import { recordPropertyNeededView } from '../../services/statsService';
 import { ShareModal } from '../common/ShareModal';
 
@@ -34,8 +35,9 @@ export const PropertyNeededCard: React.FC<PropertyNeededCardProps> = ({
   onMakeOffer,
   onRequireAuth,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isGuest } = useAuth();
   const [showShareModal, setShowShareModal] = useState(false);
+  const [resolvingContact, setResolvingContact] = useState(false);
 
   // Check if saved / liked by current user
   const isSaved = useLiveQuery(
@@ -122,15 +124,55 @@ export const PropertyNeededCard: React.FC<PropertyNeededCardProps> = ({
 
   const foundText = getFoundCountdown();
 
-  const cleanWhatsApp = propertyNeeded.tenantWhatsApp?.replace(/\D/g, '') || '';
-  const formattedWhatsApp =
-    cleanWhatsApp.startsWith('0') && cleanWhatsApp.length === 10
-      ? '263' + cleanWhatsApp.substring(1)
-      : cleanWhatsApp;
-
   const waText = encodeURIComponent(
     `Hello ${propertyNeeded.tenantName}, I saw your accommodation request on ComfortHub for "${propertyNeeded.propertyTypeNeeded}" in ${propertyNeeded.locationPreferred} (Budget: $${propertyNeeded.budgetUsd}/mo). I have an available property and would love to discuss.`
   );
+
+  const handleContactAction = async (e: React.MouseEvent, mode: 'whatsapp' | 'call') => {
+    e.stopPropagation();
+    if (isGuest || !currentUser || currentUser.id === 'guest_explorer') {
+      if (onRequireAuth) onRequireAuth();
+      return;
+    }
+
+    setResolvingContact(true);
+    try {
+      let rawPhone = propertyNeeded.tenantWhatsApp || propertyNeeded.tenantPhone || '';
+      if (!rawPhone) {
+        const snap = await getDoc(doc(firestoreDb, 'propertyNeededContacts', propertyNeeded.id));
+        if (snap.exists()) {
+          const data = snap.data();
+          rawPhone =
+            mode === 'whatsapp'
+              ? data.whatsappNumber || data.phone || ''
+              : data.phone || data.whatsappNumber || '';
+        }
+      }
+      if (!rawPhone) {
+        onMakeOffer(propertyNeeded);
+        return;
+      }
+
+      let clean = rawPhone.replace(/\D/g, '');
+      if (clean.startsWith('0') && clean.length === 10) {
+        clean = '263' + clean.substring(1);
+      }
+
+      const link = document.createElement('a');
+      if (mode === 'whatsapp') {
+        link.href = `https://wa.me/${clean}?text=${waText}`;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+      } else {
+        link.href = `tel:${rawPhone.replace(/\s+/g, '')}`;
+      }
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } finally {
+      setResolvingContact(false);
+    }
+  };
 
   return (
     <>
@@ -316,31 +358,43 @@ export const PropertyNeededCard: React.FC<PropertyNeededCardProps> = ({
                 </button>
               )}
 
-              {/* Direct WhatsApp Contact CTA */}
-              {formattedWhatsApp && (
-                <a
-                  href={`https://wa.me/${formattedWhatsApp}?text=${waText}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={e => e.stopPropagation()}
-                  className="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition active:scale-98 cursor-pointer shrink-0"
-                  title="WhatsApp Tenant directly"
+              {/* Authenticated Contact CTAs (Never expose tenant phone numbers to guests) */}
+              {isGuest ? (
+                <button
+                  type="button"
+                  onClick={e => {
+                    e.stopPropagation();
+                    if (onRequireAuth) onRequireAuth();
+                  }}
+                  className="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer shrink-0"
+                  title="Sign in to contact tenant"
                 >
-                  <MessageCircle className="w-3.5 h-3.5 text-emerald-600 fill-emerald-600/20" />
-                  <span className="hidden sm:inline">WhatsApp</span>
-                </a>
-              )}
+                  <Lock className="w-3.5 h-3.5 text-slate-500" />
+                  <span className="hidden sm:inline">Sign In</span>
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={resolvingContact}
+                    onClick={e => handleContactAction(e, 'whatsapp')}
+                    className="py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 transition active:scale-98 cursor-pointer shrink-0 disabled:opacity-50"
+                    title="WhatsApp Tenant directly"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5 text-emerald-600 fill-emerald-600/20" />
+                    <span className="hidden sm:inline">WhatsApp</span>
+                  </button>
 
-              {/* Call Line CTA */}
-              {propertyNeeded.tenantPhone && (
-                <a
-                  href={`tel:${propertyNeeded.tenantPhone.replace(/\s+/g, '')}`}
-                  onClick={e => e.stopPropagation()}
-                  className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer shrink-0"
-                  title={`Call ${propertyNeeded.tenantName}`}
-                >
-                  <Phone className="w-3.5 h-3.5" />
-                </a>
+                  <button
+                    type="button"
+                    disabled={resolvingContact}
+                    onClick={e => handleContactAction(e, 'call')}
+                    className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 transition cursor-pointer shrink-0 disabled:opacity-50"
+                    title={`Call ${propertyNeeded.tenantName}`}
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                  </button>
+                </>
               )}
             </div>
           </div>

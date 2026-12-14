@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import {
   User as FirebaseUser,
   onAuthStateChanged,
@@ -17,9 +17,10 @@ import {
   getDocs,
 } from 'firebase/firestore';
 import { auth, db as firestoreDb, handleFirestoreError, OperationType, sanitizeForFirestore } from '../db/firebase';
-import { db as dexieDb } from '../db/db';
+import { db as dexieDb, clearLocalCache } from '../db/db';
 import { User, UserRole } from '../types';
 import { firebaseSyncService } from '../services/firebaseSync';
+import { notificationService } from '../services/notificationService';
 
 interface AuthContextType {
   currentUser: User | null;
@@ -28,6 +29,8 @@ interface AuthContextType {
   isAuthenticated: boolean;
   isGuest: boolean;
   isLoading: boolean;
+  accountRestrictionNotice: string | null;
+  clearAccountRestrictionNotice: () => void;
   loginWithGoogle: () => Promise<boolean>;
   loginWithEmail: (email: string, password?: string) => Promise<boolean>;
   signupWithEmail: (
@@ -47,7 +50,13 @@ interface AuthContextType {
   ) => Promise<boolean>;
   updateUserProfile: (userUpdates: Partial<User>) => Promise<void>;
   updateUserRoleByAdmin: (targetUserId: string, newRole: UserRole) => Promise<void>;
-  loginAsGuest: () => void;
+  updateUserVerificationByAdmin: (targetUserId: string, verified: boolean) => Promise<void>;
+  updateAccountStatusByAdmin: (
+    targetUserId: string,
+    status: 'active' | 'suspended' | 'banned',
+    reason?: string
+  ) => Promise<void>;
+  loginAsGuest: () => Promise<void>;
   logout: () => Promise<void>;
   allRegisteredUsers: User[];
   refreshRegisteredUsers: () => Promise<void>;
@@ -56,7 +65,37 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 const LOCAL_SESSION_KEY = 'comfort_housing_auth_user_v2';
+const NOTIFICATION_SETTINGS_KEY = 'comfort_notification_settings_v1';
 const ADMIN_BOOTSTRAP_EMAIL = 'comfort.designszw@gmail.com';
+
+function isVerifiedBootstrapAdminUser(fbUser: FirebaseUser): boolean {
+  const emailMatches =
+    Boolean(fbUser.email) &&
+    fbUser.email!.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL.toLowerCase();
+  const isGoogle = fbUser.providerData?.some(p => p.providerId === 'google.com');
+  return emailMatches && (Boolean(fbUser.emailVerified) || Boolean(isGoogle));
+}
+
+async function purgeSharedDeviceData(): Promise<void> {
+  try {
+    await clearLocalCache();
+  } catch (err) {
+    console.warn('Could not clear Dexie cache on wipe:', err);
+  }
+  try {
+    localStorage.removeItem(LOCAL_SESSION_KEY);
+    localStorage.removeItem(NOTIFICATION_SETTINGS_KEY);
+    sessionStorage.clear();
+  } catch (err) {
+    console.warn('Could not clear web storage on wipe:', err);
+  }
+  try {
+    await notificationService.clearBadge();
+    if (typeof document !== 'undefined') {
+      document.title = 'Comfort Housing and Rental Hub';
+    }
+  } catch {}
+}
 
 export const GUEST_USER: User = {
   id: 'guest_explorer',
@@ -87,6 +126,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [isLoading, setIsLoading] = useState(true);
   const [allRegisteredUsers, setAllRegisteredUsers] = useState<User[]>([]);
+  const [accountRestrictionNotice, setAccountRestrictionNotice] = useState<string | null>(null);
+  const previousUidRef = useRef<string | null>(null);
+
+  const clearAccountRestrictionNotice = useCallback(() => {
+    setAccountRestrictionNotice(null);
+  }, []);
 
   // Start continuous public sync immediately for all sessions and devices
   useEffect(() => {
@@ -115,6 +160,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     if (currentUser?.role === 'admin') {
       refreshRegisteredUsers();
+    } else {
+      setAllRegisteredUsers([]);
     }
   }, [currentUser?.role, refreshRegisteredUsers]);
 
@@ -127,11 +174,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return () => window.removeEventListener('online', handleOnline);
   }, []);
 
-  // Firebase Auth State Listener with device session persistence
+  // Firebase Auth State Listener with strict role verification, ban checks, & shared-phone isolation
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser: FirebaseUser | null) => {
       if (fbUser) {
         try {
+          // If switching to a different account on a shared device, wipe previous user's local data first
+          if (previousUidRef.current && previousUidRef.current !== fbUser.uid) {
+            firebaseSyncService.stopUserSync();
+            firebaseSyncService.stopPublicSync();
+            await purgeSharedDeviceData();
+            firebaseSyncService.startPublicSync();
+          }
+          previousUidRef.current = fbUser.uid;
+
           const userDocRef = doc(firestoreDb, 'users', fbUser.uid);
           let userProfile: User | null = null;
 
@@ -145,33 +201,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             userProfile = (await dexieDb.users.get(fbUser.uid)) || null;
           }
 
-          // If no user profile exists, create on first signup
+          const shouldBeAdmin = isVerifiedBootstrapAdminUser(fbUser);
+
+          // If no user profile exists, create on first signup (Admin requires verified bootstrap email only)
           if (!userProfile) {
-            let isFirstUser = false;
-            try {
-              const allUsersSnapshot = await getDocs(collection(firestoreDb, 'users'));
-              if (allUsersSnapshot.empty) {
-                isFirstUser = true;
-              }
-            } catch (e) {
-              console.warn('Check first user count failed:', e);
-            }
-
-            const shouldBeAdmin =
-              isFirstUser ||
-              (fbUser.email && fbUser.email.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL.toLowerCase());
-
             const assignedRole: UserRole = shouldBeAdmin ? 'admin' : 'tenant';
 
             userProfile = {
               id: fbUser.uid,
               name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Comfort Resident',
               email: fbUser.email || '',
-              phone: fbUser.phoneNumber || '+263 77 ',
-              whatsappNumber: fbUser.phoneNumber || '+263 77 ',
+              phone: fbUser.phoneNumber || '',
+              whatsappNumber: fbUser.phoneNumber || '',
               role: assignedRole,
               avatar: fbUser.photoURL || undefined,
-              verified: fbUser.emailVerified || false,
+              verified: shouldBeAdmin,
+              accountStatus: 'active',
               createdAt: Date.now(),
               bio: shouldBeAdmin
                 ? 'System Administrator - Overseeing Zimbabwe properties, verifications, and platform governance.'
@@ -190,14 +235,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               });
             }
           } else {
-            // Check if existing user email is the bootstrap admin email but not marked admin
-            if (
-              fbUser.email &&
-              fbUser.email.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL.toLowerCase() &&
-              userProfile.role !== 'admin'
-            ) {
+            // Only elevate to admin if verified bootstrap email matches
+            if (shouldBeAdmin && userProfile.role !== 'admin') {
               userProfile.role = 'admin';
-              await updateDoc(userDocRef, { role: 'admin' });
+              userProfile.verified = true;
+              await updateDoc(userDocRef, { role: 'admin', verified: true });
               await setDoc(doc(firestoreDb, 'admins', fbUser.uid), {
                 uid: fbUser.uid,
                 email: fbUser.email,
@@ -206,20 +248,52 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
           }
 
-          // Cache in Dexie & LocalStorage for session persistence across browser reloads
+          // Enforce suspended/banned account block
+          if (userProfile.accountStatus === 'suspended' || userProfile.accountStatus === 'banned') {
+            const statusLabel = userProfile.accountStatus === 'banned' ? 'permanently banned' : 'suspended';
+            const reasonText = userProfile.suspendedReason
+              ? ` Reason: ${userProfile.suspendedReason}`
+              : '';
+            setAccountRestrictionNotice(
+              `Your account has been ${statusLabel} by the platform administrator.${reasonText}`
+            );
+            firebaseSyncService.stopUserSync();
+            firebaseSyncService.stopPublicSync();
+            await purgeSharedDeviceData();
+            try {
+              await signOut(auth);
+            } catch {}
+            setCurrentUser(GUEST_USER);
+            firebaseSyncService.startPublicSync();
+            setIsLoading(false);
+            return;
+          }
+
+          setAccountRestrictionNotice(null);
+
+          // Cache in Dexie & LocalStorage for active authenticated session
           await dexieDb.users.put(userProfile);
           localStorage.setItem(LOCAL_SESSION_KEY, JSON.stringify(userProfile));
           setCurrentUser(userProfile);
 
-          // Start authenticated user-specific sync (messages, applications, notifications)
+          // Start authenticated user-specific sync (messages, applications, notifications, reports)
           firebaseSyncService.startUserSync(userProfile.id, userProfile.role === 'admin');
         } catch (err) {
           console.error('Error hydrating user profile from Firebase:', err);
         }
       } else {
-        // No authenticated Firebase user
+        // No authenticated Firebase user: ensure zero private offline user data remains
+        const hadPriorUser = Boolean(previousUidRef.current || localStorage.getItem(LOCAL_SESSION_KEY));
+        previousUidRef.current = null;
         firebaseSyncService.stopUserSync();
-        localStorage.removeItem(LOCAL_SESSION_KEY);
+        setAllRegisteredUsers([]);
+        if (hadPriorUser) {
+          firebaseSyncService.stopPublicSync();
+          await purgeSharedDeviceData();
+          firebaseSyncService.startPublicSync();
+        } else {
+          localStorage.removeItem(LOCAL_SESSION_KEY);
+        }
         setCurrentUser(GUEST_USER);
       }
       setIsLoading(false);
@@ -230,6 +304,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithGoogle = async (): Promise<boolean> => {
     try {
+      setAccountRestrictionNotice(null);
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       await signInWithPopup(auth, provider);
@@ -242,6 +317,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithEmail = async (email: string, password = 'Password@123'): Promise<boolean> => {
     try {
+      setAccountRestrictionNotice(null);
       await signInWithEmailAndPassword(auth, email, password);
       return true;
     } catch (err: any) {
@@ -275,11 +351,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   ): Promise<boolean> => {
     try {
+      setAccountRestrictionNotice(null);
       const cred = await createUserWithEmailAndPassword(auth, email, password);
       const uid = cred.user.uid;
 
-      const isBootstrapAdmin = email.toLowerCase() === ADMIN_BOOTSTRAP_EMAIL.toLowerCase();
-      const finalRole = isBootstrapAdmin ? 'admin' : role;
+      const isBootstrapAdminVerified = isVerifiedBootstrapAdminUser(cred.user);
+      // Prevent self-assigning 'admin' unless verified bootstrap admin
+      const requestedNonAdminRole: UserRole = role === 'admin' ? 'tenant' : role;
+      const finalRole: UserRole = isBootstrapAdminVerified ? 'admin' : requestedNonAdminRole;
 
       const newUser: User = {
         id: uid,
@@ -289,7 +368,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         phone,
         whatsappNumber: phone,
         role: finalRole,
-        verified: cred.user.emailVerified,
+        // New user accounts start unverified until approved by Admin in Settings > Users
+        verified: isBootstrapAdminVerified,
+        accountStatus: 'active',
         createdAt: Date.now(),
         city: 'Harare',
         birthDate: extraFields?.birthDate || undefined,
@@ -331,16 +412,25 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateUserProfile = async (userUpdates: Partial<User>) => {
     if (!currentUser || currentUser.id === 'guest_explorer') return;
 
+    // Never allow client-side role, verified, or accountStatus escalation via profile edit
+    const {
+      role: _ignoredRole,
+      verified: _ignoredVerified,
+      accountStatus: _ignoredStatus,
+      suspendedReason: _ignoredReason,
+      verifiedByAdminAt: _ignoredVerifiedAt,
+      ...safeProfileUpdates
+    } = userUpdates;
+
     const updated: User = {
       ...currentUser,
-      ...userUpdates,
+      ...safeProfileUpdates,
       id: currentUser.id,
+      role: currentUser.role,
+      verified: currentUser.verified,
+      accountStatus: currentUser.accountStatus,
       createdAt: currentUser.createdAt,
     };
-
-    if (currentUser.role !== 'admin' && userUpdates.role && userUpdates.role !== currentUser.role) {
-      updated.role = currentUser.role;
-    }
 
     try {
       const sanitizedUpdates = sanitizeForFirestore({
@@ -401,21 +491,86 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const loginAsGuest = () => {
+  const updateUserVerificationByAdmin = async (targetUserId: string, verified: boolean) => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      throw new Error('Only an Administrator can verify accounts.');
+    }
+
+    try {
+      const verifiedAt = verified ? Date.now() : 0;
+      await updateDoc(doc(firestoreDb, 'users', targetUserId), {
+        verified,
+        ...(verified ? { verifiedByAdminAt: verifiedAt } : {}),
+      });
+
+      const target = await dexieDb.users.get(targetUserId);
+      if (target) {
+        target.verified = verified;
+        if (verified) target.verifiedByAdminAt = verifiedAt;
+        await dexieDb.users.put(target);
+      }
+
+      await refreshRegisteredUsers();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${targetUserId}`);
+    }
+  };
+
+  const updateAccountStatusByAdmin = async (
+    targetUserId: string,
+    status: 'active' | 'suspended' | 'banned',
+    reason?: string
+  ) => {
+    if (!currentUser || currentUser.role !== 'admin') {
+      throw new Error('Only an Administrator can suspend or ban accounts.');
+    }
+
+    try {
+      const updates = sanitizeForFirestore({
+        accountStatus: status,
+        suspendedReason:
+          reason?.trim() || (status === 'active' ? '' : `Account ${status} by platform administrator.`),
+      });
+
+      await updateDoc(doc(firestoreDb, 'users', targetUserId), updates);
+
+      const target = await dexieDb.users.get(targetUserId);
+      if (target) {
+        target.accountStatus = status;
+        target.suspendedReason = updates.suspendedReason;
+        await dexieDb.users.put(target);
+      }
+
+      await refreshRegisteredUsers();
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, `users/${targetUserId}`);
+    }
+  };
+
+  const loginAsGuest = async () => {
+    previousUidRef.current = null;
     firebaseSyncService.stopUserSync();
-    localStorage.removeItem(LOCAL_SESSION_KEY);
+    firebaseSyncService.stopPublicSync();
+    setAllRegisteredUsers([]);
+    await purgeSharedDeviceData();
     setCurrentUser(GUEST_USER);
+    firebaseSyncService.startPublicSync();
   };
 
   const logout = async () => {
+    previousUidRef.current = null;
+    firebaseSyncService.stopUserSync();
+    firebaseSyncService.stopPublicSync();
+    setAllRegisteredUsers([]);
     try {
       await signOut(auth);
     } catch (e) {
       console.warn('SignOut warning:', e);
     }
-    firebaseSyncService.stopUserSync();
-    localStorage.removeItem(LOCAL_SESSION_KEY);
+    await purgeSharedDeviceData();
     setCurrentUser(GUEST_USER);
+    // Restart clean non-PII public catalog sync only
+    firebaseSyncService.startPublicSync();
   };
 
   const isGuest = !currentUser || currentUser.role === 'guest' || currentUser.id === 'guest_explorer';
@@ -430,11 +585,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthenticated: !!currentUser && !isGuest,
         isGuest,
         isLoading,
+        accountRestrictionNotice,
+        clearAccountRestrictionNotice,
         loginWithGoogle,
         loginWithEmail,
         signupWithEmail,
         updateUserProfile,
         updateUserRoleByAdmin,
+        updateUserVerificationByAdmin,
+        updateAccountStatusByAdmin,
         loginAsGuest,
         logout,
         allRegisteredUsers,

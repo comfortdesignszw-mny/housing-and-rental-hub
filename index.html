@@ -2,13 +2,23 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Comfort Housing and Rental Hub</title>
-    <meta name="description" content="A lightweight, offline-first housing and rental platform for Zimbabwe. Rent listings, landlord property management, roommate matching, and offline-first syncing." />
+    <meta name="description" content="Search verified rental properties, houses for sale, rooms, cottages, student accommodation, and roommate matches across Zimbabwe — Harare, Bulawayo, Gweru, Mutare, and more." />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:site_name" content="Comfort Housing and Rental Hub" />
     <meta property="og:title" content="Comfort Housing and Rental Hub" />
-    <meta property="og:description" content="A lightweight, offline-first housing and rental platform for Zimbabwe. Rent listings, landlord property management, roommate matching, and offline-first syncing." />
+    <meta property="og:description" content="Search verified rental properties, houses for sale, rooms, cottages, student accommodation, and roommate matches across Zimbabwe." />
     <meta property="og:type" content="website" />
+    <meta property="og:image" content="/pwa-512x512.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:image:alt" content="Comfort Housing and Rental Hub logo" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Comfort Housing and Rental Hub" />
+    <meta name="twitter:description" content="Search verified rental properties, houses for sale, rooms, cottages, and roommate matches across Zimbabwe." />
+    <meta name="twitter:image" content="/pwa-512x512.png" />
     <meta name="theme-color" content="#047857" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -17,9 +27,46 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "Comfort Housing and Rental Hub",
+        "applicationCategory": "RealEstateApplication",
+        "operatingSystem": "Web",
+        "description": "Search rental properties, homes for sale, student housing, landlord management tools, and roommate matching across Zimbabwe.",
+        "image": "/pwa-512x512.png"
+      }
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased selection:bg-emerald-500 selection:text-white">
-    <div id="root"></div>
+    <div id="root">
+      <main style="max-width:960px;margin:0 auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;color:#0f172a;">
+        <header style="margin-bottom:24px;">
+          <h1 style="font-size:28px;font-weight:800;color:#047857;margin:0 0 8px;">Comfort Housing and Rental Hub</h1>
+          <p style="font-size:16px;line-height:1.5;color:#475569;margin:0;">
+            Find verified rental properties, apartments, cottages, rooms, student accommodation, and homes for sale across Zimbabwe.
+          </p>
+        </header>
+        <section aria-label="Property Search Categories" style="margin-bottom:24px;">
+          <h2 style="font-size:20px;font-weight:700;margin:0 0 10px;">Search Properties &amp; Housing Across Zimbabwe</h2>
+          <p style="font-size:15px;line-height:1.6;color:#334155;">
+            Browse listings in Harare (Avondale, Mount Pleasant, Borrowdale, Belvedere, Mabelreign), Bulawayo, Gweru, Mutare, Masvingo, Victoria Falls, and Chinhoyi. Filter by property type, monthly USD rent, asking price, solar backup, borehole water, and availability.
+          </p>
+          <ul style="line-height:1.7;color:#334155;padding-left:20px;">
+            <li>Rental Houses, Cottages, Flats, Apartments &amp; Boarding Houses</li>
+            <li>Properties for Sale with flexible payment terms</li>
+            <li>Tenant Property Needed Requests &amp; Direct Owner Offers</li>
+            <li>Verified Roommate Matching &amp; Listings Management Tools</li>
+          </ul>
+        </section>
+        <noscript>
+          <p style="padding:12px 16px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:8px;color:#065f46;">
+            Enable JavaScript to search live property listings, message verified owners, and manage your listings.
+          </p>
+        </noscript>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

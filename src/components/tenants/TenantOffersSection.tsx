@@ -45,6 +45,7 @@ export const TenantOffersSection: React.FC<TenantOffersSectionProps> = ({
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [editingPropertyNeeded, setEditingPropertyNeeded] = useState<PropertyNeeded | null>(null);
   const [sharingPropertyNeeded, setSharingPropertyNeeded] = useState<PropertyNeeded | null>(null);
+  const [confirmDeleteRequestId, setConfirmDeleteRequestId] = useState<string | null>(null);
 
   const showNotice = (msg: string) => {
     setActionNotice(msg);
@@ -103,12 +104,10 @@ export const TenantOffersSection: React.FC<TenantOffersSectionProps> = ({
   };
 
   const handleDeleteRequest = async (req: PropertyNeeded) => {
-    if (!window.confirm(`Are you sure you want to remove your request for "${req.propertyTypeNeeded}"?`)) {
-      return;
-    }
     try {
       await db.propertiesNeeded.delete(req.id);
       await deleteDoc(doc(firestoreDb, 'propertiesNeeded', req.id));
+      setConfirmDeleteRequestId(null);
       showNotice('Property Needed request removed.');
     } catch (e) {
       console.warn('Could not delete request:', e);
@@ -589,14 +588,34 @@ export const TenantOffersSection: React.FC<TenantOffersSectionProps> = ({
                         <Share2 className="w-3.5 h-3.5" />
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteRequest(req)}
-                        className="p-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-400 transition cursor-pointer"
-                        title="Delete request"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      {confirmDeleteRequestId === req.id ? (
+                        <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-xl px-2 py-1">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteRequest(req)}
+                            className="text-[11px] font-bold text-rose-700 hover:underline cursor-pointer"
+                          >
+                            Confirm
+                          </button>
+                          <span className="text-slate-300">|</span>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteRequestId(null)}
+                            className="text-[11px] font-semibold text-slate-600 hover:underline cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteRequestId(req.id)}
+                          className="p-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-400 transition cursor-pointer"
+                          title="Delete request"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

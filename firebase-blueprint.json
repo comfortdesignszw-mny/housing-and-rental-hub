@@ -2,7 +2,7 @@
   "entities": {
     "User": {
       "title": "User",
-      "description": "User profile with role-based access control (RBAC)",
+      "description": "User profile with role-based access control (RBAC) and admin account verification/moderation status",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
@@ -14,6 +14,9 @@
         "companyName": { "type": "string", "maxLength": 150 },
         "avatar": { "type": "string", "maxLength": 500000 },
         "verified": { "type": "boolean" },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended", "banned"] },
+        "suspendedReason": { "type": "string", "maxLength": 500 },
+        "verifiedByAdminAt": { "type": "number" },
         "createdAt": { "type": "number" },
         "bio": { "type": "string", "maxLength": 1000 },
         "city": { "type": "string", "maxLength": 100 },
@@ -25,7 +28,8 @@
         "subscriptionTier": { "type": "string", "enum": ["free", "pro", "agent_pro", "featured"] },
         "subscriptionStatus": { "type": "string", "enum": ["none", "active", "cancelled", "expired"] },
         "subscriptionRenewsAt": { "type": "number" },
-        "subscriptionAutoRenew": { "type": "boolean" }
+        "subscriptionAutoRenew": { "type": "boolean" },
+        "notificationSettings": { "type": "object" }
       },
       "required": ["id", "name", "email", "role", "createdAt"]
     },
@@ -42,20 +46,25 @@
     },
     "Property": {
       "title": "Property",
-      "description": "Real estate rental listing",
+      "description": "Public property listing (no owner phone/email PII stored on public doc; max 3 photos)",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
         "landlordId": { "type": "string", "maxLength": 128 },
         "landlordName": { "type": "string", "maxLength": 100 },
-        "landlordPhone": { "type": "string", "maxLength": 30 },
-        "landlordEmail": { "type": "string", "maxLength": 150 },
         "name": { "type": "string", "maxLength": 150 },
         "propertyType": { "type": "string", "maxLength": 50 },
+        "listingCategory": { "type": "string", "enum": ["rental", "sale"] },
+        "askingPriceUsd": { "type": "number" },
+        "paymentType": { "type": "string", "maxLength": 100 },
         "rentUsd": { "type": "number" },
         "rentZig": { "type": "number" },
-        "rentBasis": { "type": "string", "maxLength": 30 },
+        "rentBasis": { "type": "string", "maxLength": 100 },
         "depositUsd": { "type": "number" },
+        "isAgentListing": { "type": "boolean" },
+        "agentFeeUsd": { "type": "number" },
+        "agentFeePercentage": { "type": "number" },
+        "agentName": { "type": "string", "maxLength": 120 },
         "province": { "type": "string", "maxLength": 50 },
         "city": { "type": "string", "maxLength": 50 },
         "town": { "type": "string", "maxLength": 50 },
@@ -64,12 +73,13 @@
         "bedrooms": { "type": "number" },
         "bathrooms": { "type": "number" },
         "roomsAvailable": { "type": "number" },
-        "photos": { "type": "array" },
+        "photos": { "type": "array", "maxItems": 3 },
         "amenities": { "type": "array" },
         "description": { "type": "string", "maxLength": 5000 },
         "availability": { "type": "string", "maxLength": 50 },
         "availableDate": { "type": "string", "maxLength": 30 },
         "occupiedAt": { "type": "number" },
+        "moderationStatus": { "type": "string", "enum": ["active", "hidden_by_admin", "removed"] },
         "gpsLat": { "type": "number" },
         "gpsLng": { "type": "number" },
         "featured": { "type": "boolean" },
@@ -79,11 +89,25 @@
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" }
       },
-      "required": ["id", "landlordId", "name", "propertyType", "rentUsd", "city", "suburb", "createdAt", "updatedAt"]
+      "required": ["id", "landlordId", "name", "propertyType", "city", "suburb", "createdAt", "updatedAt"]
+    },
+    "ContactRecord": {
+      "title": "ContactRecord",
+      "description": "Authenticated-only contact information isolated from public listings, roommates, and tenant requests",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "whatsappNumber": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 150 },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["id", "ownerId", "updatedAt"]
     },
     "RoommateProfile": {
       "title": "RoommateProfile",
-      "description": "Profile for roommate finding and matching",
+      "description": "Profile for roommate finding and matching (no phone/email PII stored publicly)",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
@@ -108,8 +132,6 @@
         "petTolerance": { "type": "string", "maxLength": 30 },
         "bio": { "type": "string", "maxLength": 2000 },
         "avatar": { "type": "string", "maxLength": 500000 },
-        "phone": { "type": "string", "maxLength": 30 },
-        "email": { "type": "string", "maxLength": 150 },
         "verified": { "type": "boolean" },
         "createdAt": { "type": "number" }
       },
@@ -140,7 +162,7 @@
     },
     "Message": {
       "title": "Message",
-      "description": "WhatsApp-like peer-to-peer encrypted chat message",
+      "description": "WhatsApp-like peer-to-peer chat message",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
@@ -289,14 +311,12 @@
     },
     "PropertyNeeded": {
       "title": "PropertyNeeded",
-      "description": "Tenant property accommodation requests",
+      "description": "Tenant property accommodation requests (no phone/email PII stored publicly)",
       "type": "object",
       "properties": {
         "id": { "type": "string", "maxLength": 128 },
         "tenantId": { "type": "string", "maxLength": 128 },
         "tenantName": { "type": "string", "maxLength": 150 },
-        "tenantPhone": { "type": "string", "maxLength": 50 },
-        "tenantWhatsApp": { "type": "string", "maxLength": 50 },
         "propertyTypeNeeded": { "type": "string", "maxLength": 100 },
         "locationPreferred": { "type": "string", "maxLength": 150 },
         "city": { "type": "string", "maxLength": 50 },
@@ -312,7 +332,7 @@
         "createdAt": { "type": "number" },
         "updatedAt": { "type": "number" }
       },
-      "required": ["id", "tenantId", "tenantName", "tenantPhone", "propertyTypeNeeded", "locationPreferred", "budgetUsd", "createdAt", "status"]
+      "required": ["id", "tenantId", "tenantName", "propertyTypeNeeded", "locationPreferred", "budgetUsd", "createdAt", "status"]
     },
     "SavedPropertyNeeded": {
       "title": "SavedPropertyNeeded",
@@ -372,12 +392,35 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["id", "adminId", "title", "description", "imageUrl", "contactName", "contactPhone", "category", "active", "createdAt"]
+    },
+    "ListingReport": {
+      "title": "ListingReport",
+      "description": "User-submitted moderation report for fake or abusive property listings",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "propertyId": { "type": "string", "maxLength": 128 },
+        "propertyTitle": { "type": "string", "maxLength": 150 },
+        "landlordId": { "type": "string", "maxLength": 128 },
+        "landlordName": { "type": "string", "maxLength": 100 },
+        "reporterId": { "type": "string", "maxLength": 128 },
+        "reporterName": { "type": "string", "maxLength": 100 },
+        "reporterEmail": { "type": "string", "maxLength": 150 },
+        "reason": { "type": "string", "enum": ["fake", "copyright", "nudity", "sexual_harassment", "public_unrest", "other"] },
+        "details": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["pending", "approved_suspended", "approved_banned", "dismissed"] },
+        "reviewedByAdminId": { "type": "string", "maxLength": 128 },
+        "reviewedAt": { "type": "number" },
+        "adminNotes": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["id", "propertyId", "propertyTitle", "landlordId", "landlordName", "reporterId", "reporterName", "reason", "details", "status", "createdAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": "User",
-      "description": "User accounts and RBAC roles"
+      "description": "User accounts, verification status, moderation status, and RBAC roles"
     },
     "/admins/{adminId}": {
       "schema": "Admin",
@@ -385,47 +428,59 @@
     },
     "/properties/{propertyId}": {
       "schema": "Property",
-      "description": "Rental property listings"
+      "description": "Public rental & sale property listings without owner PII"
+    },
+    "/propertyContacts/{propertyId}": {
+      "schema": "ContactRecord",
+      "description": "Authenticated-only landlord/agent contact details for a property"
     },
     "/roommateProfiles/{profileId}": {
       "schema": "RoommateProfile",
-      "description": "Roommate seeking profiles"
+      "description": "Public roommate matching profiles without PII"
+    },
+    "/roommateContacts/{profileId}": {
+      "schema": "ContactRecord",
+      "description": "Authenticated-only contact details for a roommate profile"
     },
     "/applications/{applicationId}": {
       "schema": "RentalApplication",
-      "description": "Tenant property applications"
+      "description": "Private tenant property applications"
     },
     "/messages/{messageId}": {
       "schema": "Message",
-      "description": "Direct chat messages with encryption"
+      "description": "Private direct chat messages"
     },
     "/conversations/{conversationId}": {
       "schema": "Conversation",
-      "description": "Conversation threads"
+      "description": "Private conversation threads"
     },
     "/tenants/{tenantId}": {
       "schema": "Tenant",
-      "description": "Tenancies"
+      "description": "Private landlord tenancies"
     },
     "/rentPayments/{paymentId}": {
       "schema": "RentPayment",
-      "description": "Rent payment receipts"
+      "description": "Private rent payment receipts"
     },
     "/leases/{leaseId}": {
       "schema": "Lease",
-      "description": "Lease documents"
+      "description": "Private lease documents"
     },
     "/maintenanceRequests/{requestId}": {
       "schema": "MaintenanceRequest",
-      "description": "Maintenance tickets"
+      "description": "Private maintenance tickets"
     },
     "/notifications/{notificationId}": {
       "schema": "Notification",
-      "description": "User notifications"
+      "description": "Private user notifications"
     },
     "/propertiesNeeded/{requestId}": {
       "schema": "PropertyNeeded",
-      "description": "Tenant accommodation requests"
+      "description": "Public tenant accommodation requests without phone/email PII"
+    },
+    "/propertyNeededContacts/{requestId}": {
+      "schema": "ContactRecord",
+      "description": "Authenticated-only contact details for a tenant accommodation request"
     },
     "/savedPropertiesNeeded/{savedId}": {
       "schema": "SavedPropertyNeeded",
@@ -433,11 +488,15 @@
     },
     "/propertyOffers/{offerId}": {
       "schema": "PropertyOffer",
-      "description": "Property offers submitted by owners/agents"
+      "description": "Private property offers between landlord/agent and tenant"
     },
     "/classifiedAds/{adId}": {
       "schema": "ClassifiedAd",
       "description": "Global classified and promotional ads published by admin"
+    },
+    "/reports/{reportId}": {
+      "schema": "ListingReport",
+      "description": "User safety reports reviewed and enforced by admin"
     }
   }
 }

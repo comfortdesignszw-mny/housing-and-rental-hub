@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Property, RentalApplication } from '../../types';
+import React, { useState, useEffect } from 'react';
+import { Property } from '../../types';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { RentalApplicationModal } from './RentalApplicationModal';
+import { PropertyReportModal } from './PropertyReportModal';
 import {
   X,
   MapPin,
@@ -9,7 +10,6 @@ import {
   Bath,
   Sun,
   Droplet,
-  Wifi,
   Phone,
   MessageSquare,
   Share2,
@@ -18,20 +18,24 @@ import {
   ShieldCheck,
   Zap,
   Calculator,
-  ExternalLink,
   Tag,
   Home,
   Briefcase,
   ShieldAlert,
   Heart,
+  Flag,
+  ZoomIn,
+  ZoomOut,
+  ChevronLeft,
+  ChevronRight,
+  Lock,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../db/db';
-import { offlineSyncService } from '../../services/offlineSync';
 import { recordPropertyView, recordPropertyRating } from '../../services/statsService';
 import { ShareModal } from '../common/ShareModal';
 import { NotificationItem } from '../../types';
-import { doc, setDoc } from 'firebase/firestore';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
 import { notificationService } from '../../services/notificationService';
 
@@ -39,20 +43,26 @@ interface PropertyDetailsProps {
   property: Property;
   onClose: () => void;
   onStartChat: (recipientId: string, recipientName: string, propertyId: string) => void;
+  onOpenAuthModal?: () => void;
 }
 
 export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
   property,
   onClose,
   onStartChat,
+  onOpenAuthModal,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isGuest } = useAuth();
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
+  const [isLightboxOpen, setIsLightboxOpen] = useState(false);
+  const [lightboxZoomed, setLightboxZoomed] = useState(false);
   const [showApplyModal, setShowApplyModal] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
   const [showCalculator, setShowCalculator] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [userRating, setUserRating] = useState<number | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [fetchedContactPhone, setFetchedContactPhone] = useState<string>('');
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -64,11 +74,41 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
   const currentProp = liveProperty || property;
 
   // Track real views on mount
-  React.useEffect(() => {
+  useEffect(() => {
     if (property.id) {
       recordPropertyView(property.id, 'expand_details');
     }
   }, [property.id]);
+
+  // Fetch isolated contact record only when authenticated (never expose owner phone to guests)
+  useEffect(() => {
+    let mounted = true;
+    if (isGuest || !currentUser || currentUser.id === 'guest_explorer') {
+      setFetchedContactPhone('');
+      return;
+    }
+
+    (async () => {
+      try {
+        const contactSnap = await getDoc(doc(firestoreDb, 'propertyContacts', property.id));
+        if (contactSnap.exists() && mounted) {
+          const data = contactSnap.data();
+          setFetchedContactPhone(data.whatsappNumber || data.phone || '');
+          return;
+        }
+      } catch {
+        // Fallback handled below
+      }
+      const localUser = await db.users.get(property.landlordId);
+      if (mounted && localUser) {
+        setFetchedContactPhone(localUser.whatsappNumber || localUser.phone || '');
+      }
+    })();
+
+    return () => {
+      mounted = false;
+    };
+  }, [property.id, property.landlordId, isGuest, currentUser]);
 
   // Rent Calculator
   const [monthsAdvance, setMonthsAdvance] = useState(1);
@@ -145,6 +185,12 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
   };
 
   const handleRatingSubmit = async (stars: number) => {
+    if (isGuest || !currentUser || currentUser.id === 'guest_explorer') {
+      showToast('Please sign in to rate this property listing.');
+      if (onOpenAuthModal) onOpenAuthModal();
+      return;
+    }
+
     setUserRating(stars);
     const prevRating = currentProp.rating || 0;
     const prevCount = currentProp.ratingCount || 0;
@@ -189,10 +235,12 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
     setShowShareModal(true);
   };
 
-  // Live landlord profile subscription for real-time updated WhatsApp & phone contacts
+  // Live landlord profile subscription for signed-in users
   const landlordUser = useLiveQuery(() => db.users.get(property.landlordId), [property.landlordId]);
-  const activeLandlordPhone = landlordUser?.whatsappNumber || landlordUser?.phone || property.landlordPhone;
-  let cleanPhone = activeLandlordPhone.replace(/\D/g, '');
+  const activeLandlordPhone = isGuest
+    ? ''
+    : fetchedContactPhone || landlordUser?.whatsappNumber || landlordUser?.phone || property.landlordPhone || '';
+  let cleanPhone = (activeLandlordPhone || '').replace(/\D/g, '');
   if (cleanPhone.startsWith('0') && cleanPhone.length === 10) {
     cleanPhone = '263' + cleanPhone.substring(1);
   }
@@ -223,6 +271,13 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
           </div>
           <div className="flex items-center gap-1.5">
             <button
+              onClick={() => setShowReportModal(true)}
+              className="p-1.5 rounded-lg text-slate-300 hover:text-rose-400 hover:bg-slate-800 transition cursor-pointer"
+              title="Report fake or unsafe listing"
+            >
+              <Flag className="w-4 h-4" />
+            </button>
+            <button
               onClick={handleToggleFavorite}
               className={`p-1.5 rounded-lg transition cursor-pointer ${
                 isFavorited
@@ -235,14 +290,14 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
             </button>
             <button
               onClick={handleShare}
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition"
+              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition cursor-pointer"
               title="Share listing"
             >
               <Share2 className="w-4 h-4" />
             </button>
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition"
+              className="p-1.5 rounded-lg text-slate-300 hover:text-white hover:bg-slate-800 transition cursor-pointer"
               title="Close"
             >
               <X className="w-5 h-5" />
@@ -258,22 +313,41 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
 
         {/* Scrollable Body */}
         <div className="overflow-y-auto flex-1 p-4 sm:p-6 space-y-6">
-          {/* Photos Gallery */}
+          {/* Photos Gallery (Tap image to open zoomable lightbox) */}
           {(() => {
             const safePhotos = property.photos && property.photos.length > 0 ? property.photos : ['/icon.svg'];
             const currentPhoto = safePhotos[activePhotoIdx] || safePhotos[0] || '/icon.svg';
             const isPlaceholder = currentPhoto === '/icon.svg';
             return (
               <div className="space-y-2">
-                <div className={`relative aspect-[16/10] sm:aspect-[21/9] w-full rounded-2xl overflow-hidden ${isPlaceholder ? 'bg-slate-50 flex items-center justify-center' : 'bg-slate-100'}`}>
+                <div
+                  className={`relative aspect-[16/10] sm:aspect-[21/9] w-full rounded-2xl overflow-hidden group cursor-zoom-in ${isPlaceholder ? 'bg-slate-50 flex items-center justify-center' : 'bg-slate-100'}`}
+                  onClick={() => {
+                    setLightboxZoomed(false);
+                    setIsLightboxOpen(true);
+                  }}
+                >
                   <img
                     src={currentPhoto}
                     alt={property.name}
                     onError={(e) => {
                       (e.currentTarget as HTMLImageElement).src = '/icon.svg';
                     }}
-                    className={`w-full h-full ${isPlaceholder ? 'object-contain p-8 max-h-72' : 'object-cover'}`}
+                    className={`w-full h-full transition-transform duration-300 group-hover:scale-102 ${isPlaceholder ? 'object-contain p-8 max-h-72' : 'object-cover'}`}
                   />
+                  <button
+                    type="button"
+                    onClick={e => {
+                      e.stopPropagation();
+                      setLightboxZoomed(false);
+                      setIsLightboxOpen(true);
+                    }}
+                    className="absolute top-2.5 right-2.5 bg-black/70 hover:bg-black/85 backdrop-blur-xs text-white text-[11px] px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 cursor-pointer"
+                    title="Zoom Photo"
+                  >
+                    <ZoomIn className="w-3.5 h-3.5" />
+                    <span>Zoom</span>
+                  </button>
                   <div className="absolute bottom-2 right-2 bg-black/70 backdrop-blur-xs text-white text-[11px] px-2 py-0.5 rounded-lg font-medium">
                     {Math.min(activePhotoIdx + 1, safePhotos.length)} / {safePhotos.length}
                   </div>
@@ -286,7 +360,7 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
                       <button
                         key={i}
                         onClick={() => setActivePhotoIdx(i)}
-                        className={`relative w-16 h-12 rounded-lg overflow-hidden shrink-0 border-2 transition ${
+                        className={`relative w-16 h-12 rounded-lg overflow-hidden shrink-0 border-2 transition cursor-pointer ${
                           activePhotoIdx === i
                             ? 'border-emerald-600 scale-102'
                             : 'border-transparent opacity-70 hover:opacity-100'
@@ -614,7 +688,7 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
             </div>
           )}
 
-          {/* Landlord Contact Card */}
+          {/* Landlord Contact Card (Phone & WhatsApp gated behind Sign In to protect PII) */}
           <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
               <p className="text-[10px] text-slate-400 uppercase tracking-widest font-bold">
@@ -623,47 +697,89 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
               <h4 className="text-base font-bold text-white mt-0.5">
                 {property.landlordName}
               </h4>
-              <p className="text-xs text-slate-300 mt-0.5">
-                Phone: {activeLandlordPhone}
-              </p>
+              {isGuest ? (
+                <p className="text-xs text-amber-300 mt-0.5 flex items-center gap-1">
+                  <Lock className="w-3.5 h-3.5 shrink-0" />
+                  <span>Sign in to view verified phone & WhatsApp contact details</span>
+                </p>
+              ) : (
+                <p className="text-xs text-slate-300 mt-0.5">
+                  Phone: {activeLandlordPhone || 'Contact via App Chat'}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-              <a
-                href={`tel:${cleanPhone}`}
-                onClick={() => recordPropertyView(property.id, 'cta_click')}
-                className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 bg-white text-slate-900 hover:bg-slate-100 text-xs font-bold px-3 py-2 rounded-xl transition cursor-pointer"
-              >
-                <Phone className="w-3.5 h-3.5" />
-                Call
-              </a>
+              {isGuest ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    if (onOpenAuthModal) onOpenAuthModal();
+                  }}
+                  className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl transition cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  Sign In to Contact Owner
+                </button>
+              ) : (
+                <>
+                  {cleanPhone && (
+                    <>
+                      <a
+                        href={`tel:${cleanPhone}`}
+                        onClick={() => recordPropertyView(property.id, 'cta_click')}
+                        className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 bg-white text-slate-900 hover:bg-slate-100 text-xs font-bold px-3 py-2 rounded-xl transition cursor-pointer"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        Call
+                      </a>
 
-              <a
-                href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-                  property.listingCategory === 'sale'
-                    ? `Hello ${property.landlordName}, I would like to formally enquire about ${property.name}, in ${property.suburb}, ${property.city}. I am Interested to buy, Please reply confirming if the property is still available for sell and the terms of Purchase`
-                    : `Hello ${property.landlordName}, I am inquiring about your rental property "${property.name}" on Comfort Housing Hub.`
-                )}`}
-                target="_blank"
-                rel="noreferrer"
-                onClick={() => recordPropertyView(property.id, 'cta_click')}
-                className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-xl transition cursor-pointer"
-              >
-                WhatsApp
-              </a>
+                      <a
+                        href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
+                          property.listingCategory === 'sale'
+                            ? `Hello ${property.landlordName}, I would like to formally enquire about ${property.name}, in ${property.suburb}, ${property.city}. I am Interested to buy, Please reply confirming if the property is still available for sell and the terms of Purchase`
+                            : `Hello ${property.landlordName}, I am inquiring about your rental property "${property.name}" on Comfort Housing Hub.`
+                        )}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={() => recordPropertyView(property.id, 'cta_click')}
+                        className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-3 py-2 rounded-xl transition cursor-pointer"
+                      >
+                        WhatsApp
+                      </a>
+                    </>
+                  )}
 
-              <button
-                onClick={() => {
-                  recordPropertyView(property.id, 'chat_click');
-                  onClose();
-                  onStartChat(property.landlordId, property.landlordName, property.id);
-                }}
-                className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3 py-2 rounded-xl transition border border-slate-700 cursor-pointer"
-              >
-                <MessageSquare className="w-3.5 h-3.5" />
-                App Chat
-              </button>
+                  <button
+                    onClick={() => {
+                      recordPropertyView(property.id, 'chat_click');
+                      onClose();
+                      onStartChat(property.landlordId, property.landlordName, property.id);
+                    }}
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold px-3 py-2 rounded-xl transition border border-slate-700 cursor-pointer"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    App Chat
+                  </button>
+                </>
+              )}
             </div>
+          </div>
+
+          {/* Safety & Report Listing Bar */}
+          <div className="flex items-center justify-between gap-3 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs">
+            <span className="text-slate-600">
+              See suspicious info, fake photos, or inappropriate content?
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowReportModal(true)}
+              className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg font-bold transition cursor-pointer"
+            >
+              <Flag className="w-3.5 h-3.5" />
+              <span>Report Listing</span>
+            </button>
           </div>
 
           {/* Sales Transaction Disclaimer Note (Requirement 2) */}
@@ -714,6 +830,11 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
         isOpen={showApplyModal}
         onClose={() => setShowApplyModal(false)}
         onSuccess={() => showToast('Application submitted on WhatsApp & recorded!')}
+        onOpenAuthModal={() => {
+          setShowApplyModal(false);
+          onClose();
+          if (onOpenAuthModal) onOpenAuthModal();
+        }}
       />
 
       {/* Social Platform Share Modal */}
@@ -724,6 +845,102 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
           property={currentProp}
         />
       )}
+
+      {/* Listing Safety Report Modal */}
+      {showReportModal && (
+        <PropertyReportModal
+          property={currentProp}
+          isOpen={showReportModal}
+          onClose={() => setShowReportModal(false)}
+          onRequireAuth={() => {
+            onClose();
+            if (onOpenAuthModal) onOpenAuthModal();
+          }}
+        />
+      )}
+
+      {/* Interactive Zoomable Photo Lightbox (Pinch-Zoom + Click-to-Zoom 2x) */}
+      {isLightboxOpen && (() => {
+        const safePhotos = property.photos && property.photos.length > 0 ? property.photos : ['/icon.svg'];
+        const currentPhoto = safePhotos[activePhotoIdx] || safePhotos[0] || '/icon.svg';
+        return (
+          <div
+            className="fixed inset-0 z-[80] bg-black/95 flex flex-col justify-between p-3 sm:p-6"
+            onClick={() => setIsLightboxOpen(false)}
+          >
+            <div className="flex items-center justify-between text-white">
+              <span className="text-xs sm:text-sm font-bold truncate max-w-[65%]">
+                {property.name} ({activePhotoIdx + 1} / {safePhotos.length})
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={e => {
+                    e.stopPropagation();
+                    setLightboxZoomed(z => !z);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  {lightboxZoomed ? <ZoomOut className="w-4 h-4" /> : <ZoomIn className="w-4 h-4" />}
+                  <span>{lightboxZoomed ? 'Reset Zoom' : 'Zoom 2x'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsLightboxOpen(false)}
+                  className="p-2 rounded-lg bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div
+              className="flex-1 flex items-center justify-center overflow-auto my-3 touch-pinch-zoom"
+              onClick={e => e.stopPropagation()}
+            >
+              <img
+                src={currentPhoto}
+                alt={property.name}
+                onClick={() => setLightboxZoomed(z => !z)}
+                onError={e => {
+                  (e.currentTarget as HTMLImageElement).src = '/icon.svg';
+                }}
+                className={`max-h-[82vh] max-w-full rounded-xl transition-transform duration-200 select-none ${
+                  lightboxZoomed ? 'scale-150 sm:scale-200 cursor-zoom-out' : 'object-contain cursor-zoom-in'
+                }`}
+              />
+            </div>
+
+            {safePhotos.length > 1 && (
+              <div className="flex items-center justify-center gap-4" onClick={e => e.stopPropagation()}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLightboxZoomed(false);
+                    setActivePhotoIdx(prev => (prev - 1 + safePhotos.length) % safePhotos.length);
+                  }}
+                  className="p-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                >
+                  <ChevronLeft className="w-5 h-5" />
+                </button>
+                <span className="text-xs text-slate-300 font-semibold">
+                  Tap image to zoom • Pinch to zoom supported
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLightboxZoomed(false);
+                    setActivePhotoIdx(prev => (prev + 1) % safePhotos.length);
+                  }}
+                  className="p-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                >
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 };

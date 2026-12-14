@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc, deleteField } from 'firebase/firestore';
 import { offlineSyncService } from '../../services/offlineSync';
 import { TenantManagement } from './TenantManagement';
 import { RentCollection } from './RentCollection';
@@ -199,7 +199,11 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
       await db.properties.update(property.id, updates);
 
       try {
-        await updateDoc(doc(firestoreDb, 'properties', property.id), sanitizeForFirestore(updates));
+        await updateDoc(doc(firestoreDb, 'properties', property.id), {
+          ...sanitizeForFirestore(updates),
+          landlordPhone: deleteField(),
+          landlordEmail: deleteField(),
+        });
       } catch (err) {
         console.warn('Could not sync availability update online, enqueued:', err);
         await offlineSyncService.enqueueAction('update_listing', { id: property.id, ...updates });
@@ -216,7 +220,11 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
       await db.properties.update(property.id, updates);
 
       try {
-        await updateDoc(doc(firestoreDb, 'properties', property.id), sanitizeForFirestore(updates));
+        await updateDoc(doc(firestoreDb, 'properties', property.id), {
+          ...sanitizeForFirestore(updates),
+          landlordPhone: deleteField(),
+          landlordEmail: deleteField(),
+        });
       } catch (err) {
         console.warn('Could not sync availability update online, enqueued:', err);
         await offlineSyncService.enqueueAction('update_listing', { id: property.id, ...updates });

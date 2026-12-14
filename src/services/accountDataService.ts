@@ -194,19 +194,31 @@ export async function restoreAccountData(
     console.warn('Could not update restored profile to Firestore:', err);
   }
 
-  // 2. Restore Properties
+  // 2. Restore Properties (public doc without PII + isolated contact doc)
   if (backup.properties.length > 0) {
     for (const prop of backup.properties) {
+      const { landlordPhone: _lp, landlordEmail: _le, ...restProp } = prop as any;
       const restoredProp: Property = {
-        ...prop,
+        ...restProp,
         landlordId: targetUser.id,
         landlordName: updatedUser.name,
-        landlordPhone: updatedUser.whatsappNumber || updatedUser.phone,
+        photos: Array.isArray(prop.photos) ? prop.photos.slice(0, 3) : [],
         updatedAt: Date.now(),
       };
       await db.properties.put(restoredProp);
       try {
         await setDoc(doc(firestoreDb, 'properties', restoredProp.id), sanitizeForFirestore(restoredProp));
+        await setDoc(
+          doc(firestoreDb, 'propertyContacts', restoredProp.id),
+          sanitizeForFirestore({
+            id: restoredProp.id,
+            ownerId: targetUser.id,
+            phone: updatedUser.phone || '',
+            whatsappNumber: updatedUser.whatsappNumber || updatedUser.phone || '',
+            email: updatedUser.email || '',
+            updatedAt: Date.now(),
+          })
+        );
       } catch (err) {
         console.warn('Could not restore property to Firestore:', err);
       }
@@ -214,20 +226,30 @@ export async function restoreAccountData(
     }
   }
 
-  // 3. Restore Properties Needed (Tenant Requests)
+  // 3. Restore Properties Needed (Tenant Requests without public PII + isolated contact doc)
   if (backup.propertiesNeeded.length > 0) {
     for (const req of backup.propertiesNeeded) {
+      const { tenantPhone: _tp, tenantWhatsApp: _tw, tenantEmail: _te, ...restReq } = req as any;
       const restoredReq: PropertyNeeded = {
-        ...req,
+        ...restReq,
         tenantId: targetUser.id,
         tenantName: updatedUser.name,
-        tenantPhone: updatedUser.phone,
-        tenantWhatsApp: updatedUser.whatsappNumber || updatedUser.phone,
         updatedAt: Date.now(),
       };
       await db.propertiesNeeded.put(restoredReq);
       try {
         await setDoc(doc(firestoreDb, 'propertiesNeeded', restoredReq.id), sanitizeForFirestore(restoredReq));
+        await setDoc(
+          doc(firestoreDb, 'propertyNeededContacts', restoredReq.id),
+          sanitizeForFirestore({
+            id: restoredReq.id,
+            ownerId: targetUser.id,
+            phone: updatedUser.phone || '',
+            whatsappNumber: updatedUser.whatsappNumber || updatedUser.phone || '',
+            email: updatedUser.email || '',
+            updatedAt: Date.now(),
+          })
+        );
       } catch (err) {
         console.warn('Could not restore property needed to Firestore:', err);
       }
@@ -235,18 +257,29 @@ export async function restoreAccountData(
     }
   }
 
-  // 4. Restore Roommate Profiles
+  // 4. Restore Roommate Profiles (without public PII + isolated contact doc)
   if (backup.roommateProfiles.length > 0) {
     for (const room of backup.roommateProfiles) {
+      const { phone: _p, email: _e, ...restRoom } = room as any;
       const restoredRoom: RoommateProfile = {
-        ...room,
+        ...restRoom,
         userId: targetUser.id,
         name: updatedUser.name,
-        phone: updatedUser.phone,
       };
       await db.roommateProfiles.put(restoredRoom);
       try {
         await setDoc(doc(firestoreDb, 'roommateProfiles', restoredRoom.id), sanitizeForFirestore(restoredRoom));
+        await setDoc(
+          doc(firestoreDb, 'roommateContacts', restoredRoom.id),
+          sanitizeForFirestore({
+            id: restoredRoom.id,
+            ownerId: targetUser.id,
+            phone: updatedUser.phone || '',
+            whatsappNumber: updatedUser.whatsappNumber || updatedUser.phone || '',
+            email: updatedUser.email || '',
+            updatedAt: Date.now(),
+          })
+        );
       } catch (err) {
         console.warn('Could not restore roommate profile to Firestore:', err);
       }
@@ -413,7 +446,16 @@ export async function wipeAccountAndData(user: User): Promise<void> {
     console.warn('Sign out during wipe error:', authErr);
   }
 
-  // 9. Stop sync and purge local storage session
+  // 9. Stop sync and purge all local cache & session storage
   firebaseSyncService.stopUserSync();
+  firebaseSyncService.stopPublicSync();
+  try {
+    const { clearLocalCache } = await import('../db/db');
+    await clearLocalCache();
+  } catch {}
   localStorage.removeItem('comfort_housing_auth_user_v2');
+  localStorage.removeItem('comfort_notification_settings_v1');
+  try {
+    sessionStorage.clear();
+  } catch {}
 }

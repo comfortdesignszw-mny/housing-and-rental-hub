@@ -30,7 +30,7 @@ import { db } from './db/db';
 import { notificationService } from './services/notificationService';
 
 function MainAppContent() {
-  const { isGuest, currentUser } = useAuth();
+  const { isGuest, currentUser, accountRestrictionNotice, clearAccountRestrictionNotice } = useAuth();
   const [currentTab, setCurrentTab] = useState<NavTab>('listings');
   const [showCreateListing, setShowCreateListing] = useState(false);
   const [showCreatePropertyNeeded, setShowCreatePropertyNeeded] = useState(false);
@@ -193,6 +193,20 @@ function MainAppContent() {
         }}
       />
 
+      {/* Account Suspension / Ban Notice Banner */}
+      {accountRestrictionNotice && (
+        <div className="bg-rose-700 text-white px-4 py-3 text-xs font-bold flex items-center justify-between gap-3 shadow-md z-40">
+          <span>{accountRestrictionNotice}</span>
+          <button
+            type="button"
+            onClick={clearAccountRestrictionNotice}
+            className="px-2.5 py-1 bg-white/20 hover:bg-white/30 rounded-lg text-[11px] font-extrabold shrink-0 cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Main Content Area */}
       <main className="flex-1">
         {currentTab === 'listings' && (
@@ -200,11 +214,15 @@ function MainAppContent() {
             onOpenCreateListing={handleOpenCreateListing}
             onOpenCreatePropertyNeeded={handleOpenCreatePropertyNeeded}
             onStartChat={handleStartChat}
+            onOpenAuthModal={() => setShowAuthModal(true)}
           />
         )}
 
         {currentTab === 'roommates' && (
-          <RoommateHub onStartChat={handleStartChat} />
+          <RoommateHub
+            onStartChat={handleStartChat}
+            onOpenAuthModal={() => setShowAuthModal(true)}
+          />
         )}
 
         {currentTab === 'landlord' && !isGuest && (

@@ -18,6 +18,7 @@ import {
   PropertyNeeded,
   PropertyOffer,
   ClassifiedAd,
+  ListingReport,
 } from '../types';
 
 export class ComfortHubDatabase extends Dexie {
@@ -39,6 +40,7 @@ export class ComfortHubDatabase extends Dexie {
   propertiesNeeded!: Table<PropertyNeeded, string>;
   propertyOffers!: Table<PropertyOffer, string>;
   classifiedAds!: Table<ClassifiedAd, string>;
+  reports!: Table<ListingReport, string>;
 
   constructor() {
     super('ComfortHousingHubDB');
@@ -72,6 +74,10 @@ export class ComfortHubDatabase extends Dexie {
     this.version(4).stores({
       classifiedAds: 'id, adminId, category, active, createdAt',
     });
+
+    this.version(5).stores({
+      reports: 'id, propertyId, landlordId, reporterId, status, createdAt',
+    });
   }
 }
 
@@ -99,7 +105,7 @@ export async function initializeDatabase(): Promise<void> {
 }
 
 /**
- * Clears local offline cache.
+ * Clears local offline cache completely (used on logout on shared phones and manual cache clear).
  */
 export async function clearLocalCache(): Promise<void> {
   await db.transaction(
@@ -123,6 +129,7 @@ export async function clearLocalCache(): Promise<void> {
       db.propertiesNeeded,
       db.propertyOffers,
       db.classifiedAds,
+      db.reports,
     ],
     async () => {
       await db.users.clear();
@@ -143,6 +150,7 @@ export async function clearLocalCache(): Promise<void> {
       await db.propertiesNeeded.clear();
       await db.propertyOffers.clear();
       await db.classifiedAds.clear();
+      await db.reports.clear();
     }
   );
 }

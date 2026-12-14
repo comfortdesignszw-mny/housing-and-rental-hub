@@ -283,9 +283,26 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
 
   const isFeeExceeded = isAgentListing && agentFeeUsd > maxAgentFeeAllowed;
 
+  const MAX_LISTING_PHOTOS = 3;
+
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
+
+    setFormError(null);
+    const remainingSlots = MAX_LISTING_PHOTOS - photos.length;
+    if (remainingSlots <= 0) {
+      setFormError(`Maximum ${MAX_LISTING_PHOTOS} images allowed per property listing. Remove one photo to add another.`);
+      e.target.value = '';
+      return;
+    }
+
+    const filesToProcess = Array.from(files).slice(0, remainingSlots);
+    if (files.length > remainingSlots) {
+      setFormError(
+        `Maximum ${MAX_LISTING_PHOTOS} images allowed per listing. Only the first ${remainingSlots} image(s) were added.`
+      );
+    }
 
     setCompressing(true);
     let originalTotal = 0;
@@ -293,8 +310,8 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
 
     try {
       const newPhotoUrls: string[] = [];
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
+      for (let i = 0; i < filesToProcess.length; i++) {
+        const file = filesToProcess[i];
         originalTotal += file.size;
 
         const compressed = await compressImage(file, 1000, 750, 0.75);
@@ -302,17 +319,18 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
         newPhotoUrls.push(compressed.dataUrl);
       }
 
-      setPhotos(prev => [...prev, ...newPhotoUrls]);
+      setPhotos(prev => [...prev, ...newPhotoUrls].slice(0, MAX_LISTING_PHOTOS));
       const savedPercent = Math.round(
         ((originalTotal - compressedTotal) / (originalTotal || 1)) * 100
       );
       setCompressStats(
-        `Compressed ${files.length} photo(s) on-device (saved ${savedPercent}% storage for offline use)`
+        `Compressed ${filesToProcess.length} photo(s) on-device (saved ${savedPercent}% storage for offline use)`
       );
     } catch (err) {
       console.error('Image compression failed', err);
     } finally {
       setCompressing(false);
+      e.target.value = '';
     }
   };
 
@@ -353,12 +371,17 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
         ? (customPaymentType.trim() || 'Custom Terms')
         : paymentType;
 
+    if (photos.length > MAX_LISTING_PHOTOS) {
+      setFormError(`You can upload a maximum of ${MAX_LISTING_PHOTOS} images per listing.`);
+      return;
+    }
+
+    const cappedPhotos = photos.slice(0, MAX_LISTING_PHOTOS);
+
     const propertyData: Property = {
       id: propertyId,
       landlordId: currentUser.id,
       landlordName: currentUser.name,
-      landlordPhone: currentUser.phone,
-      landlordEmail: currentUser.email,
       name,
       propertyType: finalPropertyType,
       listingCategory,
@@ -383,10 +406,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
       address: address || `${suburbFinal}, ${selectedCity}`,
       bedrooms: Number(bedrooms),
       bathrooms: Number(bathrooms),
-      photos:
-        photos.length > 0
-          ? photos
-          : ['/icon.svg'],
+      photos: cappedPhotos.length > 0 ? cappedPhotos : ['/icon.svg'],
       amenities,
       description,
       availability,
@@ -398,16 +418,26 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
       views: propertyToEdit ? propertyToEdit.views : 0,
       rating: propertyToEdit?.rating !== undefined ? propertyToEdit.rating : undefined,
       ratingCount: propertyToEdit ? propertyToEdit.ratingCount : 0,
+      moderationStatus: propertyToEdit?.moderationStatus || 'active',
       createdAt: propertyToEdit?.createdAt || Date.now(),
       updatedAt: Date.now(),
     };
 
     const cleanPropertyData = sanitizeForFirestore(propertyData);
+    const contactPayload = sanitizeForFirestore({
+      id: propertyId,
+      ownerId: currentUser.id,
+      phone: currentUser.phone || '',
+      whatsappNumber: currentUser.whatsappNumber || currentUser.phone || '',
+      email: currentUser.email || '',
+      updatedAt: Date.now(),
+    });
 
     if (propertyToEdit) {
       await db.properties.put(cleanPropertyData);
       try {
         await setDoc(doc(firestoreDb, 'properties', propertyId), cleanPropertyData);
+        await setDoc(doc(firestoreDb, 'propertyContacts', propertyId), contactPayload);
       } catch (err) {
         console.warn('Could not update Firestore listing online, queued:', err);
         await offlineSyncService.enqueueAction('update_listing', cleanPropertyData);
@@ -416,6 +446,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
       await db.properties.put(cleanPropertyData);
       try {
         await setDoc(doc(firestoreDb, 'properties', propertyId), cleanPropertyData);
+        await setDoc(doc(firestoreDb, 'propertyContacts', propertyId), contactPayload);
       } catch (err) {
         console.warn('Could not post Firestore listing online, queued:', err);
         await offlineSyncService.enqueueAction('create_listing', cleanPropertyData);
@@ -1175,19 +1206,28 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
             )}
           </div>
 
-          {/* Photos Upload with On-device compression */}
+          {/* Photos Upload with On-device compression (Maximum 3 images per listing) */}
           <div className="space-y-2">
             <label className="block font-bold text-slate-800">
-              Property Photos ({photos.length})
+              Property Photos ({photos.length} / {MAX_LISTING_PHOTOS} max)
             </label>
             <div className="flex items-center gap-3">
-              <label className="px-4 py-2 bg-emerald-50 text-emerald-800 rounded-xl border border-emerald-300 font-bold hover:bg-emerald-100 transition cursor-pointer flex items-center gap-2">
+              <label
+                className={`px-4 py-2 rounded-xl border font-bold transition flex items-center gap-2 ${
+                  photos.length >= MAX_LISTING_PHOTOS
+                    ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100 cursor-pointer'
+                }`}
+              >
                 <Upload className="w-4 h-4" />
-                <span>Upload Photos</span>
+                <span>
+                  {photos.length >= MAX_LISTING_PHOTOS ? 'Max 3 Photos Reached' : 'Upload Photos (Max 3)'}
+                </span>
                 <input
                   type="file"
                   multiple
                   accept="image/*"
+                  disabled={photos.length >= MAX_LISTING_PHOTOS}
                   onChange={handleFileChange}
                   className="hidden"
                 />

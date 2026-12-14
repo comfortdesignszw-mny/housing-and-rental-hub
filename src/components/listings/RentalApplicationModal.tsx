@@ -6,13 +6,14 @@ import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { offlineSyncService } from '../../services/offlineSync';
 import { useAuth } from '../../context/AuthContext';
 import { notificationService } from '../../services/notificationService';
-import { X, CheckCircle2, MessageCircle } from 'lucide-react';
+import { X, CheckCircle2, MessageCircle, Lock } from 'lucide-react';
 
 interface RentalApplicationModalProps {
   property: Property;
   isOpen: boolean;
   onClose: () => void;
   onSuccess?: () => void;
+  onOpenAuthModal?: () => void;
 }
 
 export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
@@ -20,8 +21,9 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
   isOpen,
   onClose,
   onSuccess,
+  onOpenAuthModal,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isGuest } = useAuth();
   const isSale = property.listingCategory === 'sale';
 
   const defaultInitialMessage = isSale
@@ -44,7 +46,7 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
   const [formError, setFormError] = useState<string | null>(null);
 
   // Dynamic Landlord/Seller Contact Synchronization
-  const [activeLandlordPhone, setActiveLandlordPhone] = useState(property.landlordPhone);
+  const [activeLandlordPhone, setActiveLandlordPhone] = useState(property.landlordPhone || '');
 
   useEffect(() => {
     setMessage(
@@ -56,21 +58,26 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
 
   useEffect(() => {
     let isMounted = true;
+    if (isGuest || !currentUser || currentUser.id === 'guest_explorer') {
+      return;
+    }
+
     const fetchLatestLandlordPhone = async () => {
       try {
+        const contactSnap = await getDoc(doc(firestoreDb, 'propertyContacts', property.id));
+        if (contactSnap.exists()) {
+          const cData = contactSnap.data();
+          const cPhone = cData.whatsappNumber || cData.phone;
+          if (cPhone && isMounted) {
+            setActiveLandlordPhone(cPhone);
+            return;
+          }
+        }
+
         const localLandlord = await db.users.get(property.landlordId);
         if (localLandlord && (localLandlord.whatsappNumber || localLandlord.phone)) {
           if (isMounted) setActiveLandlordPhone(localLandlord.whatsappNumber || localLandlord.phone);
           return;
-        }
-
-        const userSnap = await getDoc(doc(firestoreDb, 'users', property.landlordId));
-        if (userSnap.exists()) {
-          const data = userSnap.data();
-          const phone = data.whatsappNumber || data.phone;
-          if (phone && isMounted) {
-            setActiveLandlordPhone(phone);
-          }
         }
       } catch (e) {
         console.warn('Could not fetch landlord current WhatsApp line:', e);
@@ -81,18 +88,55 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [property.landlordId, property.landlordPhone]);
+  }, [property.id, property.landlordId, isGuest, currentUser]);
 
   // Sync state if currentUser changes
   useEffect(() => {
-    if (currentUser && currentUser.id !== 'user_guest' && currentUser.id !== 'guest_explorer') {
+    if (currentUser && !isGuest && currentUser.id !== 'user_guest' && currentUser.id !== 'guest_explorer') {
       if (!applicantName) setApplicantName(currentUser.name);
       if (!applicantPhone) setApplicantPhone(currentUser.whatsappNumber || currentUser.phone);
       if (!applicantEmail && !currentUser.email.includes('guest@')) setApplicantEmail(currentUser.email);
     }
-  }, [currentUser]);
+  }, [currentUser, isGuest]);
 
   if (!isOpen) return null;
+
+  if (isGuest || !currentUser || currentUser.id === 'guest_explorer') {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-3 sm:p-4 backdrop-blur-xs">
+        <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl p-6 text-center space-y-4">
+          <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
+            <Lock className="w-7 h-7" />
+          </div>
+          <div className="space-y-1.5">
+            <h3 className="text-base font-extrabold text-slate-900">Sign In Required</h3>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Please sign in to submit a {isSale ? 'purchase enquiry' : 'rental application'} and view the owner&apos;s verified contact details.
+            </p>
+          </div>
+          <div className="flex items-center justify-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                if (onOpenAuthModal) onOpenAuthModal();
+              }}
+              className="px-5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold cursor-pointer"
+            >
+              Sign In / Create Account
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -232,21 +276,21 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
         `_Sent via Comfort Housing & Rental Hub (Offline-First Zimbabwe Platform)_`;
     }
 
-    // Normalize phone number for WhatsApp
-    let cleanLandlordPhone = activeLandlordPhone.replace(/\D/g, '');
+    // Normalize phone number for WhatsApp (only if phone was resolved)
+    let cleanLandlordPhone = (activeLandlordPhone || '').replace(/\D/g, '');
     if (cleanLandlordPhone.startsWith('0') && cleanLandlordPhone.length === 10) {
       cleanLandlordPhone = '263' + cleanLandlordPhone.substring(1);
     }
-    const waUrl = `https://wa.me/${cleanLandlordPhone}?text=${encodeURIComponent(waText)}`;
-
-    // Open WhatsApp link cleanly
-    const link = document.createElement('a');
-    link.href = waUrl;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    if (cleanLandlordPhone) {
+      const waUrl = `https://wa.me/${cleanLandlordPhone}?text=${encodeURIComponent(waText)}`;
+      const link = document.createElement('a');
+      link.href = waUrl;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
 
     setAppliedSuccess(true);
     if (onSuccess) onSuccess();

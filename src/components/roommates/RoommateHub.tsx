@@ -19,10 +19,11 @@ import { calculateRoommateCompatibility } from '../../services/matchingEngine';
 
 interface RoommateHubProps {
   onStartChat: (recipientId: string, recipientName: string) => void;
+  onOpenAuthModal?: () => void;
 }
 
-export const RoommateHub: React.FC<RoommateHubProps> = ({ onStartChat }) => {
-  const { currentUser } = useAuth();
+export const RoommateHub: React.FC<RoommateHubProps> = ({ onStartChat, onOpenAuthModal }) => {
+  const { currentUser, isGuest } = useAuth();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [filterGender, setFilterGender] = useState<string>('All');
@@ -130,8 +131,14 @@ export const RoommateHub: React.FC<RoommateHubProps> = ({ onStartChat }) => {
           </div>
 
           <button
-            onClick={() => setShowEditProfileModal(true)}
-            className="shrink-0 flex items-center justify-center gap-1.5 px-4 py-2 bg-white text-emerald-900 hover:bg-emerald-50 rounded-xl text-xs font-bold shadow-sm transition active:scale-95"
+            onClick={() => {
+              if (isGuest) {
+                onOpenAuthModal?.();
+                return;
+              }
+              setShowEditProfileModal(true);
+            }}
+            className="shrink-0 flex items-center justify-center gap-1.5 px-4 py-2 bg-white text-emerald-900 hover:bg-emerald-50 rounded-xl text-xs font-bold shadow-sm transition active:scale-95 cursor-pointer"
           >
             {myProfile ? 'Edit My Profile' : '+ Create My Roommate Profile'}
           </button>
@@ -218,7 +225,13 @@ export const RoommateHub: React.FC<RoommateHubProps> = ({ onStartChat }) => {
             No seeded roommates. Create your roommate profile to begin matching with students and working professionals in Harare, Bulawayo, Chitungwiza, and across Zimbabwe.
           </p>
           <button
-            onClick={() => setShowEditProfileModal(true)}
+            onClick={() => {
+              if (isGuest) {
+                onOpenAuthModal?.();
+                return;
+              }
+              setShowEditProfileModal(true);
+            }}
             className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-700 text-white rounded-xl text-xs font-bold hover:bg-emerald-800 transition cursor-pointer shadow-xs"
           >
             <Plus className="w-4 h-4" />
@@ -253,6 +266,7 @@ export const RoommateHub: React.FC<RoommateHubProps> = ({ onStartChat }) => {
           myProfile={myProfile || undefined}
           onClose={() => setSelectedProfile(null)}
           onStartChat={onStartChat}
+          onOpenAuthModal={onOpenAuthModal}
         />
       )}
 

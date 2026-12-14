@@ -35,12 +35,14 @@ interface PropertyListProps {
   onOpenCreateListing: () => void;
   onOpenCreatePropertyNeeded?: () => void;
   onStartChat: (recipientId: string, recipientName: string, propertyId: string) => void;
+  onOpenAuthModal?: () => void;
 }
 
 export const PropertyList: React.FC<PropertyListProps> = ({
   onOpenCreateListing,
   onOpenCreatePropertyNeeded,
   onStartChat,
+  onOpenAuthModal,
 }) => {
   const { role, currentUser } = useAuth();
 
@@ -114,6 +116,11 @@ export const PropertyList: React.FC<PropertyListProps> = ({
   const filteredProperties = useMemo(() => {
     return allProperties
       .filter(property => {
+        // Hide listings hidden or removed by administrator moderation
+        if (property.moderationStatus === 'hidden_by_admin' || property.moderationStatus === 'removed') {
+          return false;
+        }
+
         // Disappear from active listings if marked taken/occupied for >= 24 hours
         if (property.availability === 'Occupied') {
           const occupiedTimestamp = property.occupiedAt || property.updatedAt || property.createdAt;
@@ -872,6 +879,7 @@ export const PropertyList: React.FC<PropertyListProps> = ({
           property={selectedProperty}
           onClose={() => setSelectedProperty(null)}
           onStartChat={onStartChat}
+          onOpenAuthModal={onOpenAuthModal}
         />
       )}
 
@@ -882,6 +890,10 @@ export const PropertyList: React.FC<PropertyListProps> = ({
           isOpen={!!applyingProperty}
           onClose={() => setApplyingProperty(null)}
           onSuccess={() => showToast(`Rental application prepared & submitted for "${applyingProperty.name}"!`)}
+          onOpenAuthModal={() => {
+            setApplyingProperty(null);
+            if (onOpenAuthModal) onOpenAuthModal();
+          }}
         />
       )}
 

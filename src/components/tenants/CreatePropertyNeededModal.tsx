@@ -80,7 +80,7 @@ export const CreatePropertyNeededModal: React.FC<CreatePropertyNeededModalProps>
   onClose,
   onCreated,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isGuest } = useAuth();
 
   const [tenantName, setTenantName] = useState(currentUser?.name || '');
   const [tenantPhone, setTenantPhone] = useState(
@@ -122,6 +122,11 @@ export const CreatePropertyNeededModal: React.FC<CreatePropertyNeededModalProps>
     e.preventDefault();
     setErrorMessage(null);
 
+    if (!currentUser || isGuest || currentUser.id === 'guest_explorer' || currentUser.id === 'user_guest') {
+      setErrorMessage('Please sign in to post an accommodation request.');
+      return;
+    }
+
     if (!tenantName.trim()) {
       setErrorMessage('Please enter your full name.');
       return;
@@ -158,18 +163,13 @@ export const CreatePropertyNeededModal: React.FC<CreatePropertyNeededModalProps>
 
     try {
       const requestId = `need_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-      const tenantId =
-        currentUser?.id && currentUser.id !== 'user_guest' && currentUser.id !== 'guest_explorer'
-          ? currentUser.id
-          : `tenant_${Date.now()}`;
+      const tenantId = currentUser.id;
 
+      // Public non-PII accommodation request specification
       const newNeededRequest: PropertyNeeded = {
         id: requestId,
         tenantId,
         tenantName: tenantName.trim(),
-        tenantPhone: tenantPhone.trim(),
-        tenantWhatsApp: tenantWhatsApp.trim() || tenantPhone.trim(),
-        tenantEmail: tenantEmail.trim() || undefined,
         propertyTypeNeeded: finalPropertyType,
         locationPreferred: finalLocation,
         city: selectedCity,
@@ -187,13 +187,22 @@ export const CreatePropertyNeededModal: React.FC<CreatePropertyNeededModalProps>
       };
 
       const cleanData = sanitizeForFirestore(newNeededRequest);
+      const contactPayload = sanitizeForFirestore({
+        id: requestId,
+        ownerId: tenantId,
+        phone: tenantPhone.trim(),
+        whatsappNumber: tenantWhatsApp.trim() || tenantPhone.trim(),
+        email: tenantEmail.trim(),
+        updatedAt: Date.now(),
+      });
 
       // Save to IndexedDB
       await db.propertiesNeeded.put(cleanData);
 
-      // Save to Firestore
+      // Save public spec to Firestore + isolated private contact record
       try {
         await setDoc(doc(firestoreDb, 'propertiesNeeded', requestId), cleanData);
+        await setDoc(doc(firestoreDb, 'propertyNeededContacts', requestId), contactPayload);
       } catch (cloudErr) {
         console.warn('Could not post property needed request online, enqueued:', cloudErr);
         await offlineSyncService.enqueueAction('create_property_needed', cleanData);

@@ -1,26 +1,25 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { RoommateProfile } from '../../types';
 import {
   X,
   Sparkles,
   Phone,
   MessageSquare,
-  MapPin,
   CheckCircle2,
   AlertTriangle,
-  Heart,
-  Share2,
-  Briefcase,
-  GraduationCap,
-  Calendar,
+  Lock,
 } from 'lucide-react';
 import { calculateRoommateCompatibility } from '../../services/matchingEngine';
+import { useAuth } from '../../context/AuthContext';
+import { db as firestoreDb } from '../../db/firebase';
+import { doc, getDoc } from 'firebase/firestore';
 
 interface RoommateProfileModalProps {
   profile: RoommateProfile;
   myProfile?: Partial<RoommateProfile>;
   onClose: () => void;
   onStartChat: (recipientId: string, recipientName: string) => void;
+  onOpenAuthModal?: () => void;
 }
 
 export const RoommateProfileModal: React.FC<RoommateProfileModalProps> = ({
@@ -28,7 +27,33 @@ export const RoommateProfileModal: React.FC<RoommateProfileModalProps> = ({
   myProfile,
   onClose,
   onStartChat,
+  onOpenAuthModal,
 }) => {
+  const { isGuest, currentUser } = useAuth();
+  const [contactPhone, setContactPhone] = useState<string>('');
+
+  useEffect(() => {
+    let mounted = true;
+    if (isGuest || !currentUser || currentUser.id === 'guest_explorer') {
+      setContactPhone('');
+      return;
+    }
+    (async () => {
+      try {
+        const snap = await getDoc(doc(firestoreDb, 'roommateContacts', profile.id));
+        if (snap.exists() && mounted) {
+          const data = snap.data();
+          setContactPhone(data.whatsappNumber || data.phone || '');
+        }
+      } catch {
+        // fallback omitted to preserve privacy
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [profile.id, isGuest, currentUser]);
+
   const compatibility = myProfile
     ? calculateRoommateCompatibility(myProfile, profile)
     : {
@@ -42,7 +67,8 @@ export const RoommateProfileModal: React.FC<RoommateProfileModalProps> = ({
         mismatchFactors: [],
       };
 
-  const cleanPhone = profile.phone.replace(/\D/g, '');
+  const activePhone = isGuest ? '' : contactPhone || profile.phone || '';
+  const cleanPhone = (activePhone || '').replace(/\D/g, '');
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-2 sm:p-4 backdrop-blur-xs overflow-y-auto">
@@ -242,35 +268,55 @@ export const RoommateProfileModal: React.FC<RoommateProfileModalProps> = ({
           </div>
         </div>
 
-        {/* Footer Actions */}
+        {/* Footer Actions (PII contacts gated behind Sign In) */}
         <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
-          <a
-            href={`tel:${cleanPhone}`}
-            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 rounded-xl text-xs font-bold transition"
-          >
-            <Phone className="w-3.5 h-3.5" />
-            <span>Call</span>
-          </a>
+          {isGuest ? (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                if (onOpenAuthModal) onOpenAuthModal();
+              }}
+              className="w-full flex items-center justify-center gap-1.5 px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+            >
+              <Lock className="w-3.5 h-3.5" />
+              <span>Sign In to View Contact & Chat with {profile.name}</span>
+            </button>
+          ) : (
+            <>
+              {cleanPhone && (
+                <>
+                  <a
+                    href={`tel:${cleanPhone}`}
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 rounded-xl text-xs font-bold transition"
+                  >
+                    <Phone className="w-3.5 h-3.5" />
+                    <span>Call</span>
+                  </a>
 
-          <a
-            href={`https://wa.me/${cleanPhone}?text=Hi ${profile.name}, I saw your roommate profile on Comfort Housing Hub and wanted to connect about finding accommodation.`}
-            target="_blank"
-            rel="noreferrer"
-            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition"
-          >
-            <span>WhatsApp</span>
-          </a>
+                  <a
+                    href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hi ${profile.name}, I saw your roommate profile on Comfort Housing Hub and wanted to connect about finding accommodation.`)}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition"
+                  >
+                    <span>WhatsApp</span>
+                  </a>
+                </>
+              )}
 
-          <button
-            onClick={() => {
-              onClose();
-              onStartChat(profile.userId, profile.name);
-            }}
-            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition"
-          >
-            <MessageSquare className="w-3.5 h-3.5" />
-            <span>App Chat</span>
-          </button>
+              <button
+                onClick={() => {
+                  onClose();
+                  onStartChat(profile.userId, profile.name);
+                }}
+                className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold transition cursor-pointer"
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+                <span>App Chat</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>

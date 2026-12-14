@@ -41,11 +41,15 @@ import {
   Zap,
   LayoutTemplate,
   SlidersHorizontal,
+  BadgeCheck,
+  Ban,
+  Flag,
+  ShieldAlert,
 } from 'lucide-react';
-import { UserRole, User, PropertyNeeded } from '../../types';
+import { UserRole, User, PropertyNeeded, ListingReport, ListingReportReason } from '../../types';
 import { compressImage } from '../../services/imageCompression';
-import { db as firestoreDb } from '../../db/firebase';
-import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
+import { doc, updateDoc, deleteDoc, setDoc } from 'firebase/firestore';
 import { EditPropertyNeededModal } from '../tenants/EditPropertyNeededModal';
 import { ShareModal } from '../common/ShareModal';
 import { DeleteAccountModal } from './DeleteAccountModal';
@@ -78,6 +82,8 @@ export const UserProfile: React.FC<UserProfileProps> = ({
     isAuthenticated,
     updateUserProfile,
     updateUserRoleByAdmin,
+    updateUserVerificationByAdmin,
+    updateAccountStatusByAdmin,
     allRegisteredUsers,
     refreshRegisteredUsers,
     logout,
@@ -89,6 +95,8 @@ export const UserProfile: React.FC<UserProfileProps> = ({
   // Properties Needed CRUD states
   const [editingPropertyNeeded, setEditingPropertyNeeded] = useState<PropertyNeeded | null>(null);
   const [sharingPropertyNeeded, setSharingPropertyNeeded] = useState<PropertyNeeded | null>(null);
+  const [confirmDeleteRequestId, setConfirmDeleteRequestId] = useState<string | null>(null);
+  const [confirmClearCache, setConfirmClearCache] = useState(false);
 
   // Live query for tenant's own property needed requests
   const myPropertiesNeeded = useLiveQuery(
@@ -102,6 +110,19 @@ export const UserProfile: React.FC<UserProfileProps> = ({
     },
     [currentUser?.id]
   ) || [];
+
+  // Admin Listing Safety Reports queue
+  const safetyReports: ListingReport[] =
+    useLiveQuery(
+      async () => {
+        if (!isAdmin) return [];
+        return db.reports.reverse().sortBy('createdAt');
+      },
+      [isAdmin]
+    ) || [];
+
+  const [processingReportId, setProcessingReportId] = useState<string | null>(null);
+  const [reportFilterStatus, setReportFilterStatus] = useState<'all' | 'pending' | 'resolved'>('pending');
 
   // Admin users directory filtering
   const [searchTerm, setSearchTerm] = useState('');
@@ -307,19 +328,29 @@ export const UserProfile: React.FC<UserProfileProps> = ({
       ageConfirmed: true,
     });
 
-    // Sync updated WhatsApp number to all properties published by this user
+    // Sync updated WhatsApp number to private /propertyContacts records for properties published by this user
     try {
       const userProps = await db.properties.where('landlordId').equals(currentUser.id).toArray();
+      const now = Date.now();
       for (const p of userProps) {
         await db.properties.update(p.id, {
           landlordPhone: newWhatsapp || newPhone,
         });
         try {
-          await updateDoc(doc(firestoreDb, 'properties', p.id), {
-            landlordPhone: newWhatsapp || newPhone,
-          });
+          await setDoc(
+            doc(firestoreDb, 'propertyContacts', p.id),
+            sanitizeForFirestore({
+              id: p.id,
+              ownerId: currentUser.id,
+              phone: newPhone || undefined,
+              whatsappNumber: newWhatsapp || newPhone || undefined,
+              email: currentUser.email || undefined,
+              updatedAt: now,
+            }),
+            { merge: true }
+          );
         } catch (propErr) {
-          console.warn('Could not sync property landlord phone to Firestore:', propErr);
+          console.warn('Could not sync private property contact to Firestore:', propErr);
         }
       }
     } catch (err) {
@@ -365,6 +396,130 @@ export const UserProfile: React.FC<UserProfileProps> = ({
     }
   };
 
+  const handleToggleVerifyByAdmin = async (targetUserId: string, nextVerified: boolean) => {
+    setUpdatingUserId(targetUserId);
+    try {
+      await updateUserVerificationByAdmin(targetUserId, nextVerified);
+      showToast(
+        nextVerified
+          ? 'User account verified successfully.'
+          : 'User account verification removed.'
+      );
+    } catch (err: any) {
+      showToast(`Failed to update verification: ${err.message || 'Permission denied'}`);
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const handleAccountStatusByAdmin = async (
+    targetUserId: string,
+    status: 'active' | 'suspended' | 'banned',
+    reason?: string
+  ) => {
+    setUpdatingUserId(targetUserId);
+    try {
+      await updateAccountStatusByAdmin(targetUserId, status, reason);
+      showToast(`Account status updated to ${status.toUpperCase()}.`);
+    } catch (err: any) {
+      showToast(`Failed to update account status: ${err.message || 'Permission denied'}`);
+    } finally {
+      setUpdatingUserId(null);
+    }
+  };
+
+  const reportReasonLabels: Record<ListingReportReason, string> = {
+    fake: 'Fake Listing',
+    copyright: 'Copyright Violation',
+    nudity: 'Nudity / Explicit Content',
+    sexual_harassment: 'Sexual Harassment',
+    public_unrest: 'Incitement of Public Unrest',
+    other: 'Other Safety Concern',
+  };
+
+  const handleResolveReport = async (
+    report: ListingReport,
+    action: 'approved_suspended' | 'approved_banned' | 'dismissed'
+  ) => {
+    if (!currentUser || !isAdmin) return;
+    setProcessingReportId(report.id);
+    const now = Date.now();
+    const reasonText = reportReasonLabels[report.reason] || report.reason;
+
+    try {
+      const reportUpdates = sanitizeForFirestore({
+        status: action,
+        reviewedByAdminId: currentUser.id,
+        reviewedAt: now,
+      });
+
+      await db.reports.update(report.id, reportUpdates);
+      await updateDoc(doc(firestoreDb, 'reports', report.id), reportUpdates);
+
+      if (action === 'approved_suspended' || action === 'approved_banned') {
+        const nextAccountStatus = action === 'approved_banned' ? 'banned' : 'suspended';
+        const moderationMessage = `Your account has been ${nextAccountStatus} following an approved listing safety report (${reasonText}) on "${report.propertyTitle}".`;
+
+        await updateAccountStatusByAdmin(report.landlordId, nextAccountStatus, moderationMessage);
+
+        const nextModerationStatus = action === 'approved_banned' ? 'removed' : 'hidden_by_admin';
+        await db.properties.update(report.propertyId, {
+          moderationStatus: nextModerationStatus,
+          updatedAt: now,
+        });
+        try {
+          await updateDoc(doc(firestoreDb, 'properties', report.propertyId), {
+            moderationStatus: nextModerationStatus,
+            updatedAt: now,
+          });
+        } catch (propErr) {
+          console.warn('Could not update reported property moderation status:', propErr);
+        }
+
+        // Notify reported user
+        const ownerNotifId = `notif_mod_${report.id}_${now}`;
+        const ownerNotif = sanitizeForFirestore({
+          id: ownerNotifId,
+          userId: report.landlordId,
+          title: `Account ${nextAccountStatus === 'banned' ? 'Banned' : 'Suspended'}`,
+          message: moderationMessage,
+          type: 'account_status' as const,
+          read: false,
+          createdAt: now,
+          actionUrl: 'profile',
+        });
+        await setDoc(doc(firestoreDb, 'notifications', ownerNotifId), ownerNotif);
+
+        // Notify reporter that action was taken
+        const reporterNotifId = `notif_rep_${report.id}_${now}`;
+        const reporterNotif = sanitizeForFirestore({
+          id: reporterNotifId,
+          userId: report.reporterId,
+          title: 'Safety Report Approved',
+          message: `Thank you. Your report on "${report.propertyTitle}" (${reasonText}) was approved and action has been taken.`,
+          type: 'account_status' as const,
+          read: false,
+          createdAt: now,
+          actionUrl: 'listings',
+        });
+        await setDoc(doc(firestoreDb, 'notifications', reporterNotifId), reporterNotif);
+      }
+
+      showToast(
+        action === 'dismissed'
+          ? 'Report dismissed.'
+          : action === 'approved_banned'
+          ? `Report approved: ${report.landlordName} banned and listing removed.`
+          : `Report approved: ${report.landlordName} suspended and listing hidden.`
+      );
+    } catch (err: any) {
+      console.error('Report moderation error:', err);
+      showToast(`Could not process report: ${err?.message || 'Permission denied'}`);
+    } finally {
+      setProcessingReportId(null);
+    }
+  };
+
   const handleTogglePropertyNeededFound = async (item: PropertyNeeded) => {
     const isNowFound = item.status !== 'found';
     const nextStatus = isNowFound ? 'found' : 'active';
@@ -399,11 +554,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
     }
   };
 
-  const handleDeletePropertyNeeded = async (item: PropertyNeeded) => {
-    if (!window.confirm(`Are you sure you want to delete your accommodation request for "${item.propertyTypeNeeded}"?`)) {
-      return;
-    }
-
+  const executeDeletePropertyNeeded = async (item: PropertyNeeded) => {
     try {
       await db.propertiesNeeded.delete(item.id);
       try {
@@ -411,6 +562,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
       } catch (fErr) {
         console.warn('Could not delete request from Firestore:', fErr);
       }
+      setConfirmDeleteRequestId(null);
       showToast('Accommodation request deleted successfully.');
     } catch (err) {
       console.error('Error deleting property needed:', err);
@@ -418,11 +570,10 @@ export const UserProfile: React.FC<UserProfileProps> = ({
     }
   };
 
-  const handleClearCache = async () => {
-    if (confirm('Clear local offline IndexedDB cache? Real data will re-sync from Firestore on connection.')) {
-      await clearLocalCache();
-      showToast('Local offline cache cleared.');
-    }
+  const executeClearCache = async () => {
+    await clearLocalCache();
+    setConfirmClearCache(false);
+    showToast('Local offline cache cleared.');
   };
 
   const roleDescriptions: Record<UserRole, string> = {
@@ -894,15 +1045,34 @@ export const UserProfile: React.FC<UserProfileProps> = ({
                         <Share2 className="w-3.5 h-3.5" />
                       </button>
 
-                      {/* Delete Button */}
-                      <button
-                        type="button"
-                        onClick={() => handleDeletePropertyNeeded(req)}
-                        className="p-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-400 transition cursor-pointer"
-                        title="Delete request"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {/* Delete Button with inline confirmation */}
+                      {confirmDeleteRequestId === req.id ? (
+                        <div className="flex items-center gap-1 bg-rose-50 border border-rose-200 rounded-xl px-2 py-1">
+                          <button
+                            type="button"
+                            onClick={() => executeDeletePropertyNeeded(req)}
+                            className="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[10px] font-bold cursor-pointer"
+                          >
+                            Confirm Delete
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteRequestId(null)}
+                            className="px-2 py-0.5 bg-white border border-slate-300 text-slate-600 rounded-lg text-[10px] font-semibold cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteRequestId(req.id)}
+                          className="p-2 rounded-xl border border-slate-200 hover:bg-rose-50 hover:text-rose-600 text-slate-400 transition cursor-pointer"
+                          title="Delete request"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -912,148 +1082,401 @@ export const UserProfile: React.FC<UserProfileProps> = ({
         </div>
       )}
 
-      {/* SECTION VISIBILITY GUARD: Only Admin sees the Registered Users and Roles Directory */}
+      {/* SECTION VISIBILITY GUARD: Only Admin sees the Registered Users, Verification, Account Governance & Safety Reports */}
       {isAdmin && (activeProfileTab === 'admin' || activeProfileTab === 'profile') && (
-        <div className="bg-white rounded-2xl border-2 border-amber-300 p-5 shadow-sm space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-100 pb-3">
-            <div className="flex items-center gap-2">
-              <div className="p-2 bg-amber-100 text-amber-800 rounded-xl">
-                <ShieldCheck className="w-5 h-5" />
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl border-2 border-amber-300 p-5 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-amber-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-amber-100 text-amber-800 rounded-xl">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
+                    <span>Users, Verification & Account Governance</span>
+                    <span className="text-xs bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full font-bold">
+                      Admin RBAC
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Total {allRegisteredUsers.length} registered accounts. Verify new users, assign roles, and suspend or ban abusive accounts.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-                  <span>Registered Users & Roles Directory</span>
-                  <span className="text-xs bg-amber-200 text-amber-900 px-2 py-0.5 rounded-full font-bold">
-                    Admin RBAC
-                  </span>
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Total {allRegisteredUsers.length} registered accounts in the database. Manage roles and enforce access control.
-                </p>
-              </div>
+
+              <button
+                type="button"
+                onClick={refreshRegisteredUsers}
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer self-start sm:self-auto"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Refresh Users</span>
+              </button>
             </div>
 
-            <button
-              type="button"
-              onClick={refreshRegisteredUsers}
-              className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition cursor-pointer self-start sm:self-auto"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Refresh Users</span>
-            </button>
-          </div>
-
-          {/* Search & Filter Controls */}
-          <div className="flex flex-col sm:flex-row gap-2">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
-                placeholder="Search registered users by name, email, or phone..."
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 outline-hidden"
-              />
+            {/* Search & Filter Controls */}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  placeholder="Search registered users by name, email, or phone..."
+                  value={searchTerm}
+                  onChange={e => setSearchTerm(e.target.value)}
+                  className="w-full pl-9 pr-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-emerald-500 outline-hidden"
+                />
+              </div>
+              <select
+                value={roleFilter}
+                onChange={e => setRoleFilter(e.target.value as any)}
+                className="px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium outline-hidden"
+              >
+                <option value="all">All Roles ({allRegisteredUsers.length})</option>
+                <option value="admin">Admins</option>
+                <option value="landlord">Landlords</option>
+                <option value="tenant">Tenants</option>
+                <option value="property_manager">Property Managers</option>
+                <option value="agent">Agents</option>
+              </select>
             </div>
-            <select
-              value={roleFilter}
-              onChange={e => setRoleFilter(e.target.value as any)}
-              className="px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium outline-hidden"
-            >
-              <option value="all">All Roles ({allRegisteredUsers.length})</option>
-              <option value="admin">Admins</option>
-              <option value="landlord">Landlords</option>
-              <option value="tenant">Tenants</option>
-              <option value="property_manager">Property Managers</option>
-            </select>
-          </div>
 
-          {/* User Table List */}
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
-                <tr>
-                  <th className="px-3 py-2.5">User</th>
-                  <th className="px-3 py-2.5">Email / Phone</th>
-                  <th className="px-3 py-2.5">Current Role</th>
-                  <th className="px-3 py-2.5 text-right">Assign RBAC Role</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredUsers.length === 0 ? (
+            {/* User Table List */}
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] font-bold">
                   <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-slate-400">
-                      No registered users found matching the filter.
-                    </td>
+                    <th className="px-3 py-2.5">User</th>
+                    <th className="px-3 py-2.5">Email / Phone</th>
+                    <th className="px-3 py-2.5">Verification & Status</th>
+                    <th className="px-3 py-2.5">Role</th>
+                    <th className="px-3 py-2.5 text-right">Governance Actions</th>
                   </tr>
-                ) : (
-                  filteredUsers.map(user => (
-                    <tr key={user.id} className="hover:bg-slate-50/60 transition">
-                      <td className="px-3 py-3">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-full bg-slate-200 overflow-hidden shrink-0">
-                            {user.avatar ? (
-                              <img src={user.avatar} alt="" className="w-full h-full object-cover" />
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center font-bold text-slate-600 text-xs">
-                                {user.name.charAt(0).toUpperCase()}
-                              </div>
-                            )}
-                          </div>
-                          <div>
-                            <span className="font-bold text-slate-900 block truncate max-w-[150px]">
-                              {user.name}
-                            </span>
-                            <span className="text-[10px] text-slate-400">
-                              Joined: {new Date(user.createdAt).toLocaleDateString()}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="px-3 py-3">
-                        <span className="text-slate-800 font-mono text-[11px] block truncate max-w-[180px]">
-                          {user.email}
-                        </span>
-                        <span className="text-[10px] text-slate-500 font-mono">
-                          {user.whatsappNumber || user.phone || 'No phone'}
-                        </span>
-                      </td>
-
-                      <td className="px-3 py-3">
-                        <span
-                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-block ${
-                            user.role === 'admin'
-                              ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                              : user.role === 'landlord'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : user.role === 'property_manager'
-                              ? 'bg-purple-100 text-purple-800'
-                              : 'bg-blue-100 text-blue-800'
-                          }`}
-                        >
-                          {user.role.toUpperCase()}
-                        </span>
-                      </td>
-
-                      <td className="px-3 py-3 text-right">
-                        <select
-                          value={user.role}
-                          disabled={updatingUserId === user.id || user.id === currentUser?.id}
-                          onChange={e => handleRoleChangeByAdmin(user.id, e.target.value as UserRole)}
-                          className="px-2 py-1 border border-slate-300 rounded-lg text-xs bg-white font-medium outline-hidden disabled:opacity-50 cursor-pointer"
-                        >
-                          <option value="tenant">Tenant</option>
-                          <option value="landlord">Landlord</option>
-                          <option value="property_manager">Property Manager</option>
-                          <option value="admin">Administrator</option>
-                        </select>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredUsers.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-8 text-center text-slate-400">
+                        No registered users found matching the filter.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    filteredUsers.map(user => {
+                      const accountStatus = user.accountStatus || 'active';
+                      return (
+                        <tr key={user.id} className="hover:bg-slate-50/60 transition">
+                          <td className="px-3 py-3">
+                            <div className="flex items-center gap-2">
+                              <div className="w-7 h-7 rounded-full bg-slate-200 overflow-hidden shrink-0">
+                                {user.avatar ? (
+                                  <img src={user.avatar} alt="" className="w-full h-full object-cover" />
+                                ) : (
+                                  <div className="w-full h-full flex items-center justify-center font-bold text-slate-600 text-xs">
+                                    {user.name.charAt(0).toUpperCase()}
+                                  </div>
+                                )}
+                              </div>
+                              <div>
+                                <span className="font-bold text-slate-900 block truncate max-w-[150px]">
+                                  {user.name}
+                                </span>
+                                <span className="text-[10px] text-slate-400">
+                                  Joined: {new Date(user.createdAt).toLocaleDateString()}
+                                </span>
+                              </div>
+                            </div>
+                          </td>
+
+                          <td className="px-3 py-3">
+                            <span className="text-slate-800 font-mono text-[11px] block truncate max-w-[180px]">
+                              {user.email}
+                            </span>
+                            <span className="text-[10px] text-slate-500 font-mono">
+                              {user.whatsappNumber || user.phone || 'No phone'}
+                            </span>
+                          </td>
+
+                          <td className="px-3 py-3 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                                  user.verified
+                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                    : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                }`}
+                              >
+                                <BadgeCheck className="w-3 h-3" />
+                                {user.verified ? 'Verified' : 'Unverified'}
+                              </span>
+
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-block ${
+                                  accountStatus === 'banned'
+                                    ? 'bg-rose-100 text-rose-800 border border-rose-200'
+                                    : accountStatus === 'suspended'
+                                    ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                    : 'bg-sky-50 text-sky-700 border border-sky-200'
+                                }`}
+                              >
+                                {accountStatus.toUpperCase()}
+                              </span>
+                            </div>
+                            {user.id !== currentUser?.id && (
+                              <button
+                                type="button"
+                                disabled={updatingUserId === user.id}
+                                onClick={() => handleToggleVerifyByAdmin(user.id, !user.verified)}
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border transition cursor-pointer disabled:opacity-50 ${
+                                  user.verified
+                                    ? 'bg-white border-slate-300 text-slate-600 hover:bg-slate-100'
+                                    : 'bg-emerald-700 border-emerald-700 text-white hover:bg-emerald-800'
+                                }`}
+                              >
+                                {user.verified ? 'Revoke Verification' : 'Verify Account'}
+                              </button>
+                            )}
+                          </td>
+
+                          <td className="px-3 py-3">
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-block ${
+                                user.role === 'admin'
+                                  ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                                  : user.role === 'landlord'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : user.role === 'property_manager'
+                                  ? 'bg-purple-100 text-purple-800'
+                                  : 'bg-blue-100 text-blue-800'
+                              }`}
+                            >
+                              {user.role.toUpperCase()}
+                            </span>
+                          </td>
+
+                          <td className="px-3 py-3 text-right">
+                            <div className="flex flex-col items-end gap-1.5">
+                              <select
+                                value={user.role}
+                                disabled={updatingUserId === user.id || user.id === currentUser?.id}
+                                onChange={e => handleRoleChangeByAdmin(user.id, e.target.value as UserRole)}
+                                className="px-2 py-1 border border-slate-300 rounded-lg text-xs bg-white font-medium outline-hidden disabled:opacity-50 cursor-pointer"
+                              >
+                                <option value="tenant">Tenant</option>
+                                <option value="landlord">Landlord</option>
+                                <option value="property_manager">Property Manager</option>
+                                <option value="agent">Agent</option>
+                                <option value="admin">Administrator</option>
+                              </select>
+
+                              {user.id !== currentUser?.id && (
+                                <div className="flex items-center gap-1 flex-wrap justify-end">
+                                  {accountStatus !== 'active' ? (
+                                    <button
+                                      type="button"
+                                      disabled={updatingUserId === user.id}
+                                      onClick={() => handleAccountStatusByAdmin(user.id, 'active')}
+                                      className="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                                    >
+                                      Reactivate
+                                    </button>
+                                  ) : (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={updatingUserId === user.id}
+                                        onClick={() =>
+                                          handleAccountStatusByAdmin(
+                                            user.id,
+                                            'suspended',
+                                            'Temporarily suspended by administrator review.'
+                                          )
+                                        }
+                                        className="px-2 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                                      >
+                                        Suspend
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={updatingUserId === user.id}
+                                        onClick={() =>
+                                          handleAccountStatusByAdmin(
+                                            user.id,
+                                            'banned',
+                                            'Permanently banned for violating platform safety policies.'
+                                          )
+                                        }
+                                        className="px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-200 text-[10px] font-bold cursor-pointer disabled:opacity-50"
+                                      >
+                                        Ban
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Listing Safety Reports Queue */}
+          <div className="bg-white rounded-2xl border-2 border-rose-200 p-5 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-rose-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-rose-100 text-rose-700 rounded-xl">
+                  <Flag className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2 flex-wrap">
+                    <span>Listing Safety Reports Queue</span>
+                    <span className="text-xs bg-rose-100 text-rose-800 px-2 py-0.5 rounded-full font-bold">
+                      {safetyReports.filter(r => r.status === 'pending').length} Pending
+                    </span>
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Review fake listings, copyright violations, explicit content, or harassment reports. Approving hides/removes the listing and suspends or bans the owner.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl self-start sm:self-auto text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setReportFilterStatus('pending')}
+                  className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                    reportFilterStatus === 'pending' ? 'bg-white text-rose-700 shadow-2xs' : 'text-slate-600'
+                  }`}
+                >
+                  Pending ({safetyReports.filter(r => r.status === 'pending').length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportFilterStatus('resolved')}
+                  className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                    reportFilterStatus === 'resolved' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                  }`}
+                >
+                  Resolved ({safetyReports.filter(r => r.status !== 'pending').length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReportFilterStatus('all')}
+                  className={`px-2.5 py-1 rounded-lg transition cursor-pointer ${
+                    reportFilterStatus === 'all' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+                  }`}
+                >
+                  All ({safetyReports.length})
+                </button>
+              </div>
+            </div>
+
+            {(() => {
+              const filteredReports = safetyReports.filter(r => {
+                if (reportFilterStatus === 'pending') return r.status === 'pending';
+                if (reportFilterStatus === 'resolved') return r.status !== 'pending';
+                return true;
+              });
+
+              if (filteredReports.length === 0) {
+                return (
+                  <div className="text-center py-6 bg-slate-50 rounded-xl border border-dashed border-slate-200 text-xs text-slate-500">
+                    No {reportFilterStatus === 'all' ? '' : reportFilterStatus} listing reports at this time.
+                  </div>
+                );
+              }
+
+              return (
+                <div className="space-y-3">
+                  {filteredReports.map(report => {
+                    const isPending = report.status === 'pending';
+                    const isBusy = processingReportId === report.id;
+                    return (
+                      <div
+                        key={report.id}
+                        className={`p-4 rounded-xl border space-y-2.5 ${
+                          isPending ? 'bg-rose-50/40 border-rose-200' : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[11px] font-extrabold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200">
+                                {reportReasonLabels[report.reason] || report.reason}
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase ${
+                                  report.status === 'pending'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : report.status === 'approved_banned'
+                                    ? 'bg-rose-600 text-white'
+                                    : report.status === 'approved_suspended'
+                                    ? 'bg-amber-600 text-white'
+                                    : 'bg-slate-200 text-slate-700'
+                                }`}
+                              >
+                                {report.status.replace('_', ' ')}
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                {new Date(report.createdAt).toLocaleString()}
+                              </span>
+                            </div>
+
+                            <h4 className="font-extrabold text-xs sm:text-sm text-slate-900">
+                              Listing: {report.propertyTitle}
+                            </h4>
+                            <p className="text-[11px] text-slate-600">
+                              Reported Owner: <strong className="text-slate-900">{report.landlordName}</strong> • Reported by:{' '}
+                              <strong>{report.reporterName}</strong>
+                              {report.reporterEmail ? ` (${report.reporterEmail})` : ''}
+                            </p>
+                          </div>
+
+                          {isPending && (
+                            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleResolveReport(report, 'approved_suspended')}
+                                className="px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-bold flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
+                              >
+                                <ShieldAlert className="w-3.5 h-3.5" />
+                                <span>Approve & Suspend</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleResolveReport(report, 'approved_banned')}
+                                className="px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-bold flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
+                              >
+                                <Ban className="w-3.5 h-3.5" />
+                                <span>Approve & Ban</span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleResolveReport(report, 'dismissed')}
+                                className="px-2.5 py-1.5 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-lg text-[11px] font-semibold transition cursor-pointer disabled:opacity-50"
+                              >
+                                Dismiss
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="p-2.5 bg-white rounded-lg border border-slate-200 text-xs text-slate-700 leading-relaxed">
+                          <span className="font-bold text-slate-900">Report Details: </span>
+                          {report.details}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}
@@ -1119,13 +1542,35 @@ export const UserProfile: React.FC<UserProfileProps> = ({
           </div>
 
           <div className="pt-2 border-t border-slate-200 flex items-center justify-between text-xs">
-            <button
-              type="button"
-              onClick={handleClearCache}
-              className="px-3 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl font-medium transition cursor-pointer"
-            >
-              Clear Local Cache
-            </button>
+            {confirmClearCache ? (
+              <div className="flex items-center gap-2 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl">
+                <span className="text-amber-900 font-semibold">
+                  Clear local offline cache? Public data re-syncs when online.
+                </span>
+                <button
+                  type="button"
+                  onClick={executeClearCache}
+                  className="px-2.5 py-1 bg-amber-700 hover:bg-amber-800 text-white rounded-lg font-bold cursor-pointer"
+                >
+                  Confirm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearCache(false)}
+                  className="px-2.5 py-1 bg-white border border-slate-300 text-slate-700 rounded-lg font-medium cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmClearCache(true)}
+                className="px-3 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-xl font-medium transition cursor-pointer"
+              >
+                Clear Local Cache
+              </button>
+            )}
           </div>
         </div>
       )}

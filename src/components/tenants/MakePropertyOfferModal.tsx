@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
-import { PropertyNeeded, PropertyOffer, Property } from '../../types';
+import React, { useState, useEffect } from 'react';
+import { PropertyNeeded, PropertyOffer } from '../../types';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../db/db';
 import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
-import { doc, setDoc, updateDoc, increment } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, increment, getDoc } from 'firebase/firestore';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineSyncService } from '../../services/offlineSync';
 import { notificationService } from '../../services/notificationService';
@@ -35,7 +35,27 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
   onClose,
   onOfferSent,
 }) => {
-  const { currentUser } = useAuth();
+  const { currentUser, isGuest } = useAuth();
+  const [targetTenantWhatsApp, setTargetTenantWhatsApp] = useState(
+    propertyNeeded.tenantWhatsApp || propertyNeeded.tenantPhone || ''
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    if (isGuest || !currentUser || currentUser.id === 'guest_explorer') return;
+    (async () => {
+      try {
+        const snap = await getDoc(doc(firestoreDb, 'propertyNeededContacts', propertyNeeded.id));
+        if (snap.exists() && mounted) {
+          const data = snap.data();
+          setTargetTenantWhatsApp(data.whatsappNumber || data.phone || '');
+        }
+      } catch {}
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [propertyNeeded.id, isGuest, currentUser]);
 
   // Load landlord's existing properties to offer directly
   const myProperties =
@@ -115,14 +135,16 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
       return;
     }
 
+    if (!currentUser || isGuest || currentUser.id === 'guest_explorer' || currentUser.id === 'user_guest') {
+      setErrorMessage('Please sign in to send an accommodation offer.');
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
       const offerId = `offer_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-      const landlordId =
-        currentUser?.id && currentUser.id !== 'user_guest' && currentUser.id !== 'guest_explorer'
-          ? currentUser.id
-          : `owner_${Date.now()}`;
+      const landlordId = currentUser.id;
 
       const newOffer: PropertyOffer = {
         id: offerId,
@@ -209,7 +231,11 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
   };
 
   const handleOpenWhatsAppToTenant = () => {
-    let cleanPhone = propertyNeeded.tenantWhatsApp.replace(/\D/g, '');
+    let cleanPhone = (targetTenantWhatsApp || '').replace(/\D/g, '');
+    if (!cleanPhone) {
+      setErrorMessage('Tenant WhatsApp contact is unavailable. Use in-app notification or chat.');
+      return;
+    }
     if (cleanPhone.startsWith('0') && cleanPhone.length === 10) {
       cleanPhone = '263' + cleanPhone.substring(1);
     }
@@ -230,7 +256,13 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
       `_Sent via Comfort Housing Hub Zimbabwe_`;
 
     const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(waText)}`;
-    window.open(waUrl, '_blank', 'noopener,noreferrer');
+    const link = document.createElement('a');
+    link.href = waUrl;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   return (

@@ -105,19 +105,17 @@ export const CreateRoommateProfileModal: React.FC<CreateRoommateProfileModalProp
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!currentUser || currentUser.role === 'guest' || currentUser.id === 'guest_explorer' || currentUser.id === 'user_guest') {
+      return;
+    }
 
-    const userId = currentUser && currentUser.id !== 'user_guest'
-      ? currentUser.id
-      : existingProfile?.userId || `user_${Date.now()}`;
-    const userPhone = currentUser && currentUser.id !== 'user_guest'
-      ? (currentUser.whatsappNumber || currentUser.phone)
-      : existingProfile?.phone || '+263 77 123 4567';
-    const userEmail = currentUser && currentUser.id !== 'user_guest'
-      ? currentUser.email
-      : existingProfile?.email || 'roommate@comfort.zw';
+    const userId = currentUser.id;
+    const userPhone = currentUser.whatsappNumber || currentUser.phone || '';
+    const userEmail = currentUser.email || '';
+    const profileId = existingProfile?.id || `roommate_${userId}`;
 
     const profileData: RoommateProfile = {
-      id: existingProfile?.id || `roommate_${userId}`,
+      id: profileId,
       userId,
       name,
       age: Number(age),
@@ -139,17 +137,24 @@ export const CreateRoommateProfileModal: React.FC<CreateRoommateProfileModalProp
       petTolerance: 'Neutral',
       bio,
       avatar,
-      phone: userPhone,
-      email: userEmail,
-      verified: true,
+      verified: Boolean(currentUser.verified),
       createdAt: existingProfile?.createdAt || Date.now(),
     };
 
     const cleanProfileData = sanitizeForFirestore(profileData);
+    const contactPayload = sanitizeForFirestore({
+      id: profileId,
+      ownerId: userId,
+      phone: userPhone,
+      whatsappNumber: userPhone,
+      email: userEmail,
+      updatedAt: Date.now(),
+    });
 
     await db.roommateProfiles.put(cleanProfileData);
     try {
       await setDoc(doc(firestoreDb, 'roommateProfiles', cleanProfileData.id), cleanProfileData);
+      await setDoc(doc(firestoreDb, 'roommateContacts', cleanProfileData.id), contactPayload);
     } catch (err) {
       console.warn('Could not post roommate profile to Firestore online:', err);
     }

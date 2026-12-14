@@ -28,7 +28,13 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthenticated }) => {
-  const { loginWithGoogle, loginWithEmail, signupWithEmail } = useAuth();
+  const {
+    loginWithGoogle,
+    loginWithEmail,
+    signupWithEmail,
+    accountRestrictionNotice,
+    clearAccountRestrictionNotice,
+  } = useAuth();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [authMethod, setAuthMethod] = useState<'phone' | 'email'>('phone');
 
@@ -252,6 +258,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
         </div>
 
         <div className="p-5 space-y-4 max-h-[80vh] overflow-y-auto">
+          {accountRestrictionNotice && (
+            <div className="p-3 rounded-xl bg-rose-100 border border-rose-300 text-rose-900 text-xs font-bold flex items-start justify-between gap-2">
+              <div className="flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                <span>{accountRestrictionNotice}</span>
+              </div>
+              <button
+                type="button"
+                onClick={clearAccountRestrictionNotice}
+                className="text-[11px] underline font-extrabold shrink-0 cursor-pointer"
+              >
+                Clear
+              </button>
+            </div>
+          )}
+
           {errorMessage && (
             <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium">
               {errorMessage}

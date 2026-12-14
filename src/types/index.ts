@@ -38,6 +38,44 @@ export interface User {
   subscriptionRenewsAt?: number;
   subscriptionAutoRenew?: boolean;
   notificationSettings?: NotificationSettings;
+  accountStatus?: 'active' | 'suspended' | 'banned';
+  suspendedReason?: string;
+  verifiedByAdminAt?: number;
+}
+
+export interface ContactRecord {
+  id: string;
+  ownerId: string;
+  phone?: string;
+  whatsappNumber?: string;
+  email?: string;
+  updatedAt: number;
+}
+
+export type ListingReportReason =
+  | 'fake'
+  | 'copyright'
+  | 'nudity'
+  | 'sexual_harassment'
+  | 'public_unrest'
+  | 'other';
+
+export interface ListingReport {
+  id: string;
+  propertyId: string;
+  propertyTitle: string;
+  landlordId: string;
+  landlordName: string;
+  reporterId: string;
+  reporterName: string;
+  reporterEmail?: string;
+  reason: ListingReportReason;
+  details: string;
+  status: 'pending' | 'approved_suspended' | 'approved_banned' | 'dismissed';
+  reviewedByAdminId?: string;
+  reviewedAt?: number;
+  adminNotes?: string;
+  createdAt: number;
 }
 
 export type PropertyType =
@@ -85,7 +123,7 @@ export interface Property {
   id: string;
   landlordId: string;
   landlordName: string;
-  landlordPhone: string;
+  landlordPhone?: string;
   landlordEmail?: string;
   name: string;
   propertyType: PropertyType;
@@ -114,6 +152,7 @@ export interface Property {
   availability: AvailabilityStatus;
   availableDate?: string;
   occupiedAt?: number;
+  moderationStatus?: 'active' | 'hidden_by_admin' | 'removed';
   gpsLat?: number;
   gpsLng?: number;
   featured?: boolean;
@@ -246,8 +285,8 @@ export interface RoommateProfile {
   petTolerance: 'Loves Pets' | 'No Pets' | 'Neutral';
   bio: string;
   avatar: string;
-  phone: string;
-  email: string;
+  phone?: string;
+  email?: string;
   verified: boolean;
   createdAt: number;
 }
@@ -322,8 +361,8 @@ export interface PropertyNeeded {
   id: string;
   tenantId: string;
   tenantName: string;
-  tenantPhone: string;
-  tenantWhatsApp: string;
+  tenantPhone?: string;
+  tenantWhatsApp?: string;
   tenantEmail?: string;
   propertyTypeNeeded: string; // e.g., '1 Room', '2 Rooms', 'Full House', 'Shared Room', '2 Bedroom Flat', 'Cottage', etc.
   locationPreferred: string; // e.g. 'Avondale, Harare'
@@ -351,8 +390,8 @@ export interface PropertyOffer {
   landlordId: string;
   landlordName: string;
   landlordRole?: 'landlord' | 'property_manager' | 'agent' | string;
-  landlordPhone: string;
-  landlordWhatsApp: string;
+  landlordPhone?: string;
+  landlordWhatsApp?: string;
   propertyId?: string;
   propertyName: string;
   propertyType: string;
@@ -382,7 +421,9 @@ export interface NotificationItem {
     | 'property_offer'
     | 'property_rating'
     | 'property_favorite'
-    | 'message';
+    | 'message'
+    | 'report_submitted'
+    | 'account_status';
   read: boolean;
   timestamp: number;
   actionUrl?: string;
@@ -420,7 +461,8 @@ export interface OfflineQueueItem {
     | 'record_payment'
     | 'update_maintenance_status'
     | 'save_classified_ad'
-    | 'delete_classified_ad';
+    | 'delete_classified_ad'
+    | 'submit_report';
   payload: any;
   status: 'pending' | 'syncing' | 'synced' | 'failed';
   createdAt: number;

@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PropertyNeeded } from '../../types';
 import { db } from '../../db/db';
 import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, updateDoc, setDoc, getDoc, deleteField } from 'firebase/firestore';
 import {
   X,
   Sparkles,
@@ -85,6 +85,27 @@ export const EditPropertyNeededModal: React.FC<EditPropertyNeededModalProps> = (
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const snap = await getDoc(doc(firestoreDb, 'propertyNeededContacts', propertyNeeded.id));
+        if (snap.exists() && mounted) {
+          const data = snap.data();
+          if (data.phone && !tenantPhone) setTenantPhone(data.phone);
+          if ((data.whatsappNumber || data.phone) && !tenantWhatsApp) {
+            setTenantWhatsApp(data.whatsappNumber || data.phone);
+          }
+        }
+      } catch {
+        // offline fallback
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [propertyNeeded.id]);
+
   const toggleAmenity = (item: string) => {
     if (amenitiesPreferred.includes(item)) {
       setAmenitiesPreferred(amenitiesPreferred.filter(a => a !== item));
@@ -142,18 +163,31 @@ export const EditPropertyNeededModal: React.FC<EditPropertyNeededModalProps> = (
         contactPreference,
         status: status as any,
         foundAt: updatedFoundAt,
-        tenantPhone: tenantPhone.trim(),
-        tenantWhatsApp: tenantWhatsApp.trim() || tenantPhone.trim(),
         updatedAt: Date.now(),
       };
 
-      // 1. Update local Dexie table
+      // 1. Update local Dexie table (public non-PII record)
       await db.propertiesNeeded.update(propertyNeeded.id, updatedRecord);
 
-      // 2. Sync to Firestore
+      // 2. Sync non-PII request to Firestore and strip legacy PII fields
       try {
         const firestoreClean = sanitizeForFirestore(updatedRecord);
-        await updateDoc(doc(firestoreDb, 'propertiesNeeded', propertyNeeded.id), firestoreClean);
+        await updateDoc(doc(firestoreDb, 'propertiesNeeded', propertyNeeded.id), {
+          ...firestoreClean,
+          tenantPhone: deleteField(),
+          tenantWhatsApp: deleteField(),
+          tenantEmail: deleteField(),
+        });
+        await setDoc(
+          doc(firestoreDb, 'propertyNeededContacts', propertyNeeded.id),
+          sanitizeForFirestore({
+            id: propertyNeeded.id,
+            ownerId: propertyNeeded.tenantId,
+            phone: tenantPhone.trim(),
+            whatsappNumber: tenantWhatsApp.trim() || tenantPhone.trim(),
+            updatedAt: Date.now(),
+          })
+        );
       } catch (fErr) {
         console.warn('Could not sync updated PropertyNeeded to Firestore:', fErr);
       }
