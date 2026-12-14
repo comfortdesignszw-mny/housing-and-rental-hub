@@ -29,6 +29,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Lock,
+  Car,
+  Maximize2,
+  Gauge,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { db } from '../../db/db';
@@ -508,68 +511,219 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
           </div>
 
           {/* Quick Specs Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
-              <Bed className="w-5 h-5 text-emerald-700 shrink-0" />
-              <div>
-                <p className="text-[11px] text-slate-500 uppercase font-bold">Bedrooms</p>
-                <p className="text-sm font-extrabold text-slate-900">{property.bedrooms} Bed</p>
-              </div>
-            </div>
-
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
-              <Bath className="w-5 h-5 text-emerald-700 shrink-0" />
-              <div>
-                <p className="text-[11px] text-slate-500 uppercase font-bold">Bathrooms</p>
-                <p className="text-sm font-extrabold text-slate-900">{property.bathrooms} Bath</p>
-              </div>
-            </div>
-
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
-              <Calendar className="w-5 h-5 text-emerald-700 shrink-0" />
-              <div>
-                <p className="text-[11px] text-slate-500 uppercase font-bold">Availability</p>
-                <p className="text-sm font-extrabold text-slate-900">{property.availability}</p>
-              </div>
-            </div>
-
-            <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
-              <Zap className="w-5 h-5 text-emerald-700 shrink-0" />
-              <div>
-                <p className="text-[11px] text-slate-500 uppercase font-bold">ZESA Meter</p>
-                <p className="text-sm font-extrabold text-slate-900">Prepaid</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Zimbabwe Utility Guarantee Highlights */}
-          <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-cyan-50 border border-emerald-200 rounded-2xl p-4">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-900 mb-2 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-700" />
-              Zimbabwe Infrastructure Verification
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="flex items-start gap-2 bg-white/70 p-2.5 rounded-xl border border-emerald-100">
-                <Sun className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          {property.propertyType === 'Land' ? (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div className="bg-emerald-50/70 p-3 rounded-xl border border-emerald-200 flex items-center gap-2.5">
+                <Maximize2 className="w-5 h-5 text-emerald-700 shrink-0" />
                 <div>
-                  <strong className="text-slate-900">Solar Power System:</strong>
-                  <p className="text-slate-600 text-[11px]">
-                    Installed with battery backup so WiFi, refrigeration & lighting stay active during load shedding.
+                  <p className="text-[11px] text-emerald-800 uppercase font-bold">Land Size</p>
+                  <p className="text-sm font-extrabold text-slate-900">
+                    {property.landSize
+                      ? `${property.landSize.toLocaleString()} ${property.landSizeUnit || 'm²'}`
+                      : 'See Details'}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-start gap-2 bg-white/70 p-2.5 rounded-xl border border-emerald-100">
-                <Droplet className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
+                <CheckCircle2 className="w-5 h-5 text-emerald-700 shrink-0" />
                 <div>
-                  <strong className="text-slate-900">Reliable Borehole & Tank:</strong>
-                  <p className="text-slate-600 text-[11px]">
-                    Prolific borehole water connected to pressure booster pump and high-capacity storage tank.
+                  <p className="text-[11px] text-slate-500 uppercase font-bold">Unit</p>
+                  <p className="text-sm font-extrabold text-slate-900">
+                    {property.landSizeUnit === 'ha' ? 'Hectares (ha)' : 'Square Meters (m²)'}
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
+                <Calendar className="w-5 h-5 text-emerald-700 shrink-0" />
+                <div>
+                  <p className="text-[11px] text-slate-500 uppercase font-bold">Availability</p>
+                  <p className="text-sm font-extrabold text-slate-900">{property.availability}</p>
+                </div>
+              </div>
+
+              <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
+                <Tag className="w-5 h-5 text-emerald-700 shrink-0" />
+                <div>
+                  <p className="text-[11px] text-slate-500 uppercase font-bold">Listing Type</p>
+                  <p className="text-sm font-extrabold text-slate-900">
+                    {property.listingCategory === 'sale' ? 'For Sale' : 'For Rent'}
                   </p>
                 </div>
               </div>
             </div>
-          </div>
+          ) : property.propertyType === 'Vehicle' ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="bg-sky-50/70 p-3 rounded-xl border border-sky-200 flex items-center gap-2.5">
+                  <Car className="w-5 h-5 text-sky-700 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-sky-800 uppercase font-bold">Vehicle Type</p>
+                    <p className="text-sm font-extrabold text-slate-900 truncate">
+                      {property.vehicleDetails?.vehicleType || 'Vehicle'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
+                  <Gauge className="w-5 h-5 text-sky-700 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-slate-500 uppercase font-bold">Mileage</p>
+                    <p className="text-sm font-extrabold text-slate-900 truncate">
+                      {property.vehicleDetails?.mileage || '—'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
+                  <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-slate-500 uppercase font-bold">Condition</p>
+                    <p className="text-sm font-extrabold text-slate-900 truncate">
+                      {property.vehicleDetails?.condition || '—'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
+                  <Calendar className="w-5 h-5 text-emerald-700 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-[11px] text-slate-500 uppercase font-bold">Availability</p>
+                    <p className="text-sm font-extrabold text-slate-900 truncate">
+                      {property.availability}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {property.vehicleDetails && (
+                <div className="bg-gradient-to-r from-sky-50 via-slate-50 to-indigo-50 border border-sky-200 rounded-2xl p-4">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-sky-950 mb-3 flex items-center gap-1.5">
+                    <Car className="w-4 h-4 text-sky-700" />
+                    Vehicle Specifications
+                  </h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
+                    <div className="bg-white/80 p-2.5 rounded-xl border border-sky-100">
+                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                        Vehicle Type
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        {property.vehicleDetails.vehicleType}
+                      </span>
+                    </div>
+                    <div className="bg-white/80 p-2.5 rounded-xl border border-sky-100">
+                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                        Make & Model
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        {property.vehicleDetails.makeModel}
+                      </span>
+                    </div>
+                    <div className="bg-white/80 p-2.5 rounded-xl border border-sky-100">
+                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                        Colour
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        {property.vehicleDetails.colour}
+                      </span>
+                    </div>
+                    <div className="bg-white/80 p-2.5 rounded-xl border border-sky-100">
+                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                        Condition
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        {property.vehicleDetails.condition}
+                      </span>
+                    </div>
+                    <div className="bg-white/80 p-2.5 rounded-xl border border-sky-100">
+                      <span className="block text-[10px] font-bold uppercase text-slate-500">
+                        Current Mileage (Odometer)
+                      </span>
+                      <span className="font-bold text-slate-900">
+                        {property.vehicleDetails.mileage}
+                      </span>
+                    </div>
+                    {property.vehicleDetails.fuelGauge && (
+                      <div className="bg-white/80 p-2.5 rounded-xl border border-sky-100">
+                        <span className="block text-[10px] font-bold uppercase text-slate-500">
+                          Fuel Gauge
+                        </span>
+                        <span className="font-bold text-slate-900">
+                          {property.vehicleDetails.fuelGauge}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
+                  <Bed className="w-5 h-5 text-emerald-700 shrink-0" />
+                  <div>
+                    <p className="text-[11px] text-slate-500 uppercase font-bold">Bedrooms</p>
+                    <p className="text-sm font-extrabold text-slate-900">{property.bedrooms} Bed</p>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
+                  <Bath className="w-5 h-5 text-emerald-700 shrink-0" />
+                  <div>
+                    <p className="text-[11px] text-slate-500 uppercase font-bold">Bathrooms</p>
+                    <p className="text-sm font-extrabold text-slate-900">{property.bathrooms} Bath</p>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
+                  <Calendar className="w-5 h-5 text-emerald-700 shrink-0" />
+                  <div>
+                    <p className="text-[11px] text-slate-500 uppercase font-bold">Availability</p>
+                    <p className="text-sm font-extrabold text-slate-900">{property.availability}</p>
+                  </div>
+                </div>
+
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 flex items-center gap-2.5">
+                  <Zap className="w-5 h-5 text-emerald-700 shrink-0" />
+                  <div>
+                    <p className="text-[11px] text-slate-500 uppercase font-bold">ZESA Meter</p>
+                    <p className="text-sm font-extrabold text-slate-900">Prepaid</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Zimbabwe Utility Guarantee Highlights */}
+              <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-cyan-50 border border-emerald-200 rounded-2xl p-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-900 mb-2 flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-emerald-700" />
+                  Zimbabwe Infrastructure Verification
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div className="flex items-start gap-2 bg-white/70 p-2.5 rounded-xl border border-emerald-100">
+                    <Sun className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-slate-900">Solar Power System:</strong>
+                      <p className="text-slate-600 text-[11px]">
+                        Installed with battery backup so WiFi, refrigeration & lighting stay active during load shedding.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2 bg-white/70 p-2.5 rounded-xl border border-emerald-100">
+                    <Droplet className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
+                    <div>
+                      <strong className="text-slate-900">Reliable Borehole & Tank:</strong>
+                      <p className="text-slate-600 text-[11px]">
+                        Prolific borehole water connected to pressure booster pump and high-capacity storage tank.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Description */}
           <div>

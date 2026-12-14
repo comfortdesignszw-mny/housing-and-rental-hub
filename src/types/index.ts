@@ -91,8 +91,20 @@ export type PropertyType =
   | 'Office'
   | 'Warehouse'
   | 'Land'
+  | 'Vehicle'
   | 'Other'
   | (string & {});
+
+export type LandSizeUnit = 'm²' | 'ha';
+
+export interface VehicleDetails {
+  vehicleType: string;
+  makeModel: string;
+  colour: string;
+  condition: string;
+  mileage: string;
+  fuelGauge?: string;
+}
 
 export type AvailabilityStatus = 'Immediate' | 'Next Month' | 'From Date' | 'Occupied';
 
@@ -146,6 +158,9 @@ export interface Property {
   bedrooms: number;
   bathrooms: number;
   roomsAvailable?: number;
+  landSize?: number;
+  landSizeUnit?: LandSizeUnit;
+  vehicleDetails?: VehicleDetails;
   photos: string[];
   amenities: string[]; // e.g. 'Solar Power', 'Borehole Water', 'WiFi', 'Parking', '24/7 Security', 'Furnished', 'Pet Friendly', 'Prepaid ZESA', 'Water Tank', 'Backup Generator', 'Walled & Gated'
   description: string;

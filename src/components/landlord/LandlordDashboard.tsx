@@ -733,6 +733,16 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                           <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold">
                             {property.propertyType}
                           </span>
+                          {property.propertyType === 'Land' && property.landSize && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 font-semibold border border-emerald-200">
+                              {property.landSize.toLocaleString()} {property.landSizeUnit || 'm²'}
+                            </span>
+                          )}
+                          {property.propertyType === 'Vehicle' && property.vehicleDetails && (
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-50 text-sky-900 font-semibold border border-sky-200">
+                              {property.vehicleDetails.makeModel} • {property.vehicleDetails.mileage}
+                            </span>
+                          )}
                           {property.roomsAvailable !== undefined && property.roomsAvailable > 0 && (
                             <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 font-semibold border border-sky-200">
                               {property.roomsAvailable} Rooms Open

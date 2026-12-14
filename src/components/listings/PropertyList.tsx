@@ -147,7 +147,11 @@ export const PropertyList: React.FC<PropertyListProps> = ({
           const matchesCity = property.city?.toLowerCase().includes(q);
           const matchesType = property.propertyType?.toLowerCase().includes(q);
           const matchesDesc = property.description?.toLowerCase().includes(q);
-          if (!matchesName && !matchesSuburb && !matchesCity && !matchesType && !matchesDesc) {
+          const matchesVehicle =
+            property.vehicleDetails?.makeModel?.toLowerCase().includes(q) ||
+            property.vehicleDetails?.vehicleType?.toLowerCase().includes(q) ||
+            property.vehicleDetails?.colour?.toLowerCase().includes(q);
+          if (!matchesName && !matchesSuburb && !matchesCity && !matchesType && !matchesDesc && !matchesVehicle) {
             return false;
           }
         }
@@ -349,6 +353,11 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     'Student Accommodation',
     'Room',
     'Shared Room',
+    'Commercial Property',
+    'Office',
+    'Warehouse',
+    'Land',
+    'Vehicle',
   ];
 
   const activeFiltersCount =

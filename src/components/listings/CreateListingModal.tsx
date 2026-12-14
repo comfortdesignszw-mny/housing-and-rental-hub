@@ -6,6 +6,8 @@ import {
   RentBasis,
   ListingCategory,
   SalePaymentType,
+  LandSizeUnit,
+  VehicleDetails,
 } from '../../types';
 import {
   ZIMBABWE_PROVINCES,
@@ -31,6 +33,9 @@ import {
   ShieldAlert,
   Plus,
   Sparkles,
+  Car,
+  Maximize2,
+  Gauge,
 } from 'lucide-react';
 
 interface CreateListingModalProps {
@@ -102,8 +107,64 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
   );
   const [customSuburb, setCustomSuburb] = useState<string>('');
   const [address, setAddress] = useState<string>(propertyToEdit?.address || '');
-  const [bedrooms, setBedrooms] = useState<number>(propertyToEdit?.bedrooms || 3);
-  const [bathrooms, setBathrooms] = useState<number>(propertyToEdit?.bathrooms || 2);
+  const [bedrooms, setBedrooms] = useState<number>(propertyToEdit?.bedrooms ?? 3);
+  const [bathrooms, setBathrooms] = useState<number>(propertyToEdit?.bathrooms ?? 2);
+
+  // Land specific fields
+  const [landSize, setLandSize] = useState<string>(
+    propertyToEdit?.landSize !== undefined ? String(propertyToEdit.landSize) : ''
+  );
+  const [landSizeUnit, setLandSizeUnit] = useState<LandSizeUnit>(
+    propertyToEdit?.landSizeUnit || 'm²'
+  );
+
+  // Vehicle specific fields
+  const presetVehicleTypes = [
+    'Sedan',
+    'SUV',
+    'Hatchback',
+    'Pickup / Bakkie',
+    'Truck',
+    'Van / Kombi',
+    'Minibus / Bus',
+    'Motorcycle',
+    'Trailer',
+    'Tractor / Machinery',
+  ];
+  const vehicleConditionOptions = [
+    'Brand New',
+    'Foreign Used (Ex-Japan)',
+    'Locally Used',
+    'Excellent',
+    'Good',
+    'Fair / Needs Repair',
+  ];
+  const [vehicleType, setVehicleType] = useState<string>(() => {
+    const existingType = propertyToEdit?.vehicleDetails?.vehicleType;
+    if (!existingType) return 'Sedan';
+    return presetVehicleTypes.includes(existingType) ? existingType : 'Other';
+  });
+  const [customVehicleType, setCustomVehicleType] = useState<string>(() => {
+    const existingType = propertyToEdit?.vehicleDetails?.vehicleType;
+    if (!existingType) return '';
+    return presetVehicleTypes.includes(existingType) ? '' : existingType;
+  });
+  const [vehicleMakeModel, setVehicleMakeModel] = useState<string>(
+    propertyToEdit?.vehicleDetails?.makeModel || ''
+  );
+  const [vehicleColour, setVehicleColour] = useState<string>(
+    propertyToEdit?.vehicleDetails?.colour || ''
+  );
+  const [vehicleCondition, setVehicleCondition] = useState<string>(
+    propertyToEdit?.vehicleDetails?.condition || 'Foreign Used (Ex-Japan)'
+  );
+  const [vehicleMileage, setVehicleMileage] = useState<string>(
+    propertyToEdit?.vehicleDetails?.mileage || ''
+  );
+  const [vehicleFuelGauge, setVehicleFuelGauge] = useState<string>(
+    propertyToEdit?.vehicleDetails?.fuelGauge || ''
+  );
+
   const [availability, setAvailability] = useState<AvailabilityStatus>(
     propertyToEdit?.availability || 'Immediate'
   );
@@ -129,7 +190,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
   const [publishSuccess, setPublishSuccess] = useState<boolean>(false);
   const [lastPublishedName, setLastPublishedName] = useState<string>('');
   const [customPropertyType, setCustomPropertyType] = useState<string>(
-    propertyToEdit && !['House', 'Flat', 'Apartment', 'Cottage', 'Room', 'Shared Room', 'Student Accommodation', 'Boarding House', 'Commercial Property', 'Office', 'Warehouse', 'Land'].includes(propertyToEdit.propertyType)
+    propertyToEdit && !['House', 'Flat', 'Apartment', 'Cottage', 'Room', 'Shared Room', 'Student Accommodation', 'Boarding House', 'Commercial Property', 'Office', 'Warehouse', 'Land', 'Vehicle'].includes(propertyToEdit.propertyType)
       ? propertyToEdit.propertyType
       : ''
   );
@@ -159,6 +220,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
     'Office',
     'Warehouse',
     'Land',
+    'Vehicle',
     'Other',
   ];
 
@@ -204,6 +266,15 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
     setAddress('');
     setBedrooms(3);
     setBathrooms(2);
+    setLandSize('');
+    setLandSizeUnit('m²');
+    setVehicleType('Sedan');
+    setCustomVehicleType('');
+    setVehicleMakeModel('');
+    setVehicleColour('');
+    setVehicleCondition('Foreign Used (Ex-Japan)');
+    setVehicleMileage('');
+    setVehicleFuelGauge('');
     setAvailability('Immediate');
     setAvailableDate('2026-10-01');
     setDescription('');
@@ -225,7 +296,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
     }
   };
 
-  const commonAmenitiesList = [
+  const standardAmenitiesList = [
     'Solar Power',
     'Borehole Water',
     'Prepaid ZESA',
@@ -239,6 +310,41 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
     'Backup Generator',
     'Paved Driveway',
   ];
+
+  const landAmenitiesList = [
+    'Title Deeds Ready',
+    'Cession Available',
+    'ZESA Nearby',
+    'Borehole / Water',
+    'Fenced / Walled',
+    'Tarred Road Access',
+    'Flat Terrain',
+    'Serviced Stand',
+    'Corner Stand',
+    'Subdivision Approved',
+  ];
+
+  const vehicleAmenitiesList = [
+    'Air Conditioning',
+    '4x4 / AWD',
+    'Automatic Transmission',
+    'Manual Transmission',
+    'Diesel',
+    'Petrol',
+    'Hybrid / Electric',
+    'Service History',
+    'ZINARA Licensed',
+    'Duty Paid / Registered',
+    'Leather Interior',
+    'Reverse Camera',
+  ];
+
+  const commonAmenitiesList =
+    propertyType === 'Land'
+      ? landAmenitiesList
+      : propertyType === 'Vehicle'
+      ? vehicleAmenitiesList
+      : standardAmenitiesList;
 
   const cities = getCitiesByProvince(selectedProvince);
   const suburbs = getSuburbsByCity(selectedCity);
@@ -374,12 +480,53 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
         ? (customPaymentType.trim() || 'Custom Terms')
         : paymentType;
 
+    const isLand = propertyType === 'Land';
+    const isVehicle = propertyType === 'Vehicle';
+    const parsedLandSize = Number(landSize);
+
+    if (isLand && (!landSize.trim() || Number.isNaN(parsedLandSize) || parsedLandSize <= 0)) {
+      setFormError('Please enter a valid Land Size greater than 0.');
+      return;
+    }
+
+    const resolvedVehicleType =
+      vehicleType === 'Other' ? customVehicleType.trim() : vehicleType;
+
+    if (isVehicle) {
+      if (!resolvedVehicleType) {
+        setFormError('Please specify the Vehicle Type.');
+        return;
+      }
+      if (
+        !vehicleMakeModel.trim() ||
+        !vehicleColour.trim() ||
+        !vehicleCondition.trim() ||
+        !vehicleMileage.trim()
+      ) {
+        setFormError(
+          'Please enter Vehicle Make & Model, Colour, Condition, and Current Mileage.'
+        );
+        return;
+      }
+    }
+
     if (photos.length > MAX_LISTING_PHOTOS) {
       setFormError(`You can upload a maximum of ${MAX_LISTING_PHOTOS} images per listing.`);
       return;
     }
 
     const cappedPhotos = photos.slice(0, MAX_LISTING_PHOTOS);
+
+    const vehicleDetailsPayload: VehicleDetails | undefined = isVehicle
+      ? {
+          vehicleType: resolvedVehicleType.slice(0, 80),
+          makeModel: vehicleMakeModel.trim().slice(0, 120),
+          colour: vehicleColour.trim().slice(0, 50),
+          condition: vehicleCondition.trim().slice(0, 60),
+          mileage: vehicleMileage.trim().slice(0, 60),
+          fuelGauge: vehicleFuelGauge.trim() ? vehicleFuelGauge.trim().slice(0, 60) : undefined,
+        }
+      : undefined;
 
     const propertyData: Property = {
       id: propertyId,
@@ -407,8 +554,11 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
       city: selectedCity.slice(0, 50),
       suburb: (suburbFinal || 'Central').slice(0, 100),
       address: address || `${suburbFinal}, ${selectedCity}`,
-      bedrooms: Number(bedrooms),
-      bathrooms: Number(bathrooms),
+      bedrooms: isLand || isVehicle ? 0 : Number(bedrooms),
+      bathrooms: isLand || isVehicle ? 0 : Number(bathrooms),
+      landSize: isLand ? parsedLandSize : undefined,
+      landSizeUnit: isLand ? landSizeUnit : undefined,
+      vehicleDetails: vehicleDetailsPayload,
       photos: cappedPhotos.length > 0 ? cappedPhotos : ['/icon.svg'],
       amenities: amenities.slice(0, 30),
       description: description.slice(0, 5000),
@@ -569,7 +719,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                   Rental Property
                 </h3>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
-                  List houses, flats, cottages, rooms, or student boarding with monthly rent & deposit
+                  List houses, flats, cottages, rooms, land, or vehicles with flexible rent & deposit
                 </p>
               </div>
               <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-3 py-1 rounded-xl">
@@ -594,7 +744,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                   Property for Sale
                 </h3>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
-                  List houses, stands, plots, land, or commercial properties with asking price & payment terms
+                  List houses, stands, plots, land, vehicles, or commercial properties with asking price & terms
                 </p>
               </div>
               <span className="text-xs font-bold text-amber-800 bg-amber-100 px-3 py-1 rounded-xl">
@@ -705,7 +855,15 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
               type="text"
               required
               placeholder={
-                listingCategory === 'sale'
+                propertyType === 'Vehicle'
+                  ? listingCategory === 'sale'
+                    ? 'e.g. 2019 Toyota Hilux GD-6 Double Cab for Sale'
+                    : 'e.g. Toyota Hilux Double Cab Available for Hire / Lease'
+                  : propertyType === 'Land'
+                  ? listingCategory === 'sale'
+                    ? 'e.g. 2,000 m² Residential Stand with Title Deeds'
+                    : 'e.g. Commercial Open Yard / Agricultural Plot for Lease'
+                  : listingCategory === 'sale'
                   ? 'e.g. Modern 4-Bed House for Sale with Title Deeds & Borehole'
                   : 'e.g. Spacious 2-Bed Cottage with 5kVA Solar & Prolific Borehole'
               }
@@ -1075,31 +1233,186 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
             </div>
           </div>
 
-          {/* Rooms and Bathrooms */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">Bedrooms</label>
-              <input
-                type="number"
-                min={0}
-                max={20}
-                value={bedrooms}
-                onChange={e => setBedrooms(Number(e.target.value))}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs"
-              />
+          {/* Conditional Specs: Land Size (m² / ha), Vehicle Details, or Bedrooms & Bathrooms */}
+          {propertyType === 'Land' ? (
+            <div className="bg-emerald-50/60 p-3.5 rounded-xl border border-emerald-200 space-y-2.5 animate-in fade-in duration-150">
+              <h4 className="font-bold text-emerald-950 text-xs flex items-center gap-1.5">
+                <Maximize2 className="w-4 h-4 text-emerald-700" />
+                <span>Land Size & Measurement Unit</span>
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">
+                    Land Size *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    step="any"
+                    min={0.01}
+                    placeholder={landSizeUnit === 'ha' ? 'e.g. 2.5' : 'e.g. 2000'}
+                    value={landSize}
+                    onChange={e => setLandSize(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs font-bold focus:ring-2 focus:ring-emerald-500 outline-hidden"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">
+                    Unit (m² or Hectares) *
+                  </label>
+                  <select
+                    value={landSizeUnit}
+                    onChange={e => setLandSizeUnit(e.target.value as LandSizeUnit)}
+                    className="w-full px-3 py-1.5 bg-white border border-emerald-300 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-emerald-500 outline-hidden"
+                  >
+                    <option value="m²">m² (Square Meters)</option>
+                    <option value="ha">ha (Hectares)</option>
+                  </select>
+                </div>
+              </div>
+              {landSize && Number(landSize) > 0 && (
+                <p className="text-[11px] text-emerald-800 font-semibold">
+                  Listed land area: {Number(landSize).toLocaleString()} {landSizeUnit}
+                </p>
+              )}
             </div>
-            <div>
-              <label className="block font-bold text-slate-800 mb-1">Bathrooms</label>
-              <input
-                type="number"
-                min={1}
-                max={15}
-                value={bathrooms}
-                onChange={e => setBathrooms(Number(e.target.value))}
-                className="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs"
-              />
+          ) : propertyType === 'Vehicle' ? (
+            <div className="bg-sky-50/70 p-3.5 rounded-xl border border-sky-200 space-y-3 animate-in fade-in duration-150">
+              <h4 className="font-bold text-sky-950 text-xs flex items-center gap-1.5">
+                <Car className="w-4 h-4 text-sky-700" />
+                <span>Vehicle Details</span>
+              </h4>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">
+                    Vehicle Type *
+                  </label>
+                  <select
+                    value={vehicleType}
+                    onChange={e => setVehicleType(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-white border border-sky-300 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-sky-500 outline-hidden"
+                  >
+                    {presetVehicleTypes.map(vt => (
+                      <option key={vt} value={vt}>
+                        {vt}
+                      </option>
+                    ))}
+                    <option value="Other">Other (Specify)</option>
+                  </select>
+                  {vehicleType === 'Other' && (
+                    <input
+                      type="text"
+                      required
+                      placeholder="Specify vehicle type (e.g. Tipper Truck, Boat)"
+                      value={customVehicleType}
+                      onChange={e => setCustomVehicleType(e.target.value)}
+                      className="mt-2 w-full px-3 py-1.5 bg-white border border-sky-400 rounded-lg text-xs font-medium focus:ring-2 focus:ring-sky-500 outline-hidden"
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">
+                    Vehicle Make & Model *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Toyota Hilux 2.8 GD-6, Honda Fit"
+                    value={vehicleMakeModel}
+                    onChange={e => setVehicleMakeModel(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-white border border-sky-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-sky-500 outline-hidden"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">
+                    Colour *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Silver Metallic, Pearl White"
+                    value={vehicleColour}
+                    onChange={e => setVehicleColour(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-white border border-sky-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-sky-500 outline-hidden"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">
+                    Condition *
+                  </label>
+                  <select
+                    value={vehicleCondition}
+                    onChange={e => setVehicleCondition(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-white border border-sky-300 rounded-lg text-xs font-semibold focus:ring-2 focus:ring-sky-500 outline-hidden"
+                  >
+                    {vehicleConditionOptions.map(cond => (
+                      <option key={cond} value={cond}>
+                        {cond}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1 flex items-center gap-1">
+                    <Gauge className="w-3.5 h-3.5 text-sky-700" />
+                    <span>Current Mileage (Dashboard Odometer Reading) *</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 84,500 km"
+                    value={vehicleMileage}
+                    onChange={e => setVehicleMileage(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-white border border-sky-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-sky-500 outline-hidden"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-800 mb-1">
+                    Fuel Gauge <span className="text-slate-400 font-normal">(Optional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Full Tank, 3/4, Half, 1/4"
+                    value={vehicleFuelGauge}
+                    onChange={e => setVehicleFuelGauge(e.target.value)}
+                    className="w-full px-3 py-1.5 bg-white border border-sky-300 rounded-lg text-xs font-medium focus:ring-2 focus:ring-sky-500 outline-hidden"
+                  />
+                </div>
+              </div>
             </div>
-          </div>
+          ) : (
+            /* Rooms and Bathrooms */
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-bold text-slate-800 mb-1">Bedrooms</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={bedrooms}
+                  onChange={e => setBedrooms(Number(e.target.value))}
+                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs"
+                />
+              </div>
+              <div>
+                <label className="block font-bold text-slate-800 mb-1">Bathrooms</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={15}
+                  value={bathrooms}
+                  onChange={e => setBathrooms(Number(e.target.value))}
+                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs"
+                />
+              </div>
+            </div>
+          )}
 
           {/* Amenities Multi-Select with Other + Specify Input */}
           <div className="space-y-2">
@@ -1284,7 +1597,13 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
             </label>
             <textarea
               rows={3}
-              placeholder="Describe solar system capacity (e.g. 5kVA), water backup, proximity to shopping centres/schools, security, and quietness..."
+              placeholder={
+                propertyType === 'Vehicle'
+                  ? 'Describe engine performance, service history, registration/logbook paperwork, tyres, interior, and terms...'
+                  : propertyType === 'Land'
+                  ? 'Describe zoning (residential/commercial/agricultural), paperwork (title deeds/cession), terrain, road access, and nearby utilities...'
+                  : 'Describe solar system capacity (e.g. 5kVA), water backup, proximity to shopping centres/schools, security, and quietness...'
+              }
               value={description}
               onChange={e => setDescription(e.target.value)}
               className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 outline-hidden text-xs"

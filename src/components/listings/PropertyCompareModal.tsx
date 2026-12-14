@@ -28,8 +28,28 @@ export const PropertyCompareModal: React.FC<PropertyCompareModalProps> = ({
     { label: 'Security Deposit', getVal: (p: Property) => p.listingCategory === 'sale' ? 'N/A (Sale)' : `$${p.depositUsd}` },
     { label: 'Location', getVal: (p: Property) => `${p.suburb}, ${p.city}` },
     { label: 'Property Type', getVal: (p: Property) => p.propertyType },
-    { label: 'Bedrooms', getVal: (p: Property) => `${p.bedrooms} Beds` },
-    { label: 'Bathrooms', getVal: (p: Property) => `${p.bathrooms} Baths` },
+    {
+      label: 'Size / Make & Model',
+      getVal: (p: Property) =>
+        p.propertyType === 'Land'
+          ? p.landSize
+            ? `${p.landSize.toLocaleString()} ${p.landSizeUnit || 'm²'}`
+            : 'Land'
+          : p.propertyType === 'Vehicle'
+          ? p.vehicleDetails?.makeModel || p.vehicleDetails?.vehicleType || 'Vehicle'
+          : `${p.bedrooms} Beds`,
+    },
+    {
+      label: 'Baths / Mileage',
+      getVal: (p: Property) =>
+        p.propertyType === 'Land'
+          ? p.landSizeUnit === 'ha'
+            ? 'Hectares'
+            : 'Square Meters'
+          : p.propertyType === 'Vehicle'
+          ? p.vehicleDetails?.mileage || '—'
+          : `${p.bathrooms} Baths`,
+    },
     { label: 'Availability', getVal: (p: Property) => p.availability },
     {
       label: 'Solar Backup',
@@ -119,7 +139,11 @@ export const PropertyCompareModal: React.FC<PropertyCompareModalProps> = ({
                   />
                   <h4 className="text-xs font-bold text-slate-900 line-clamp-1">{p.name}</h4>
                   <p className="text-xs text-slate-500">{p.suburb}, {p.city}</p>
-                  <p className="text-sm font-extrabold text-emerald-700 mt-1">${p.rentUsd}/mo</p>
+                  <p className="text-sm font-extrabold text-emerald-700 mt-1">
+                    {p.listingCategory === 'sale'
+                      ? `$${(p.askingPriceUsd || p.rentUsd).toLocaleString()}`
+                      : `$${p.rentUsd}${p.rentBasis ? ` ${p.rentBasis}` : '/mo'}`}
+                  </p>
                   <button
                     onClick={() => {
                       onClose();

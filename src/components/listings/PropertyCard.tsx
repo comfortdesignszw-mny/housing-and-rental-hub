@@ -17,6 +17,9 @@ import {
   Tag,
   Briefcase,
   Share2,
+  Car,
+  Maximize2,
+  Gauge,
 } from 'lucide-react';
 import { db } from '../../db/db';
 import { useAuth } from '../../context/AuthContext';
@@ -355,15 +358,43 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
         {/* Specs bar & Quick CTA */}
         <div className="pt-2.5 mt-2 border-t border-slate-100 flex flex-col gap-2 text-xs">
           <div className="flex items-center justify-between text-slate-600">
-            <div className="flex items-center gap-3">
-              <span className="flex items-center gap-1">
-                <Bed className="w-3.5 h-3.5 text-slate-400" />
-                <span>{property.bedrooms} {property.bedrooms === 1 ? 'Bed' : 'Beds'}</span>
-              </span>
-              <span className="flex items-center gap-1">
-                <Bath className="w-3.5 h-3.5 text-slate-400" />
-                <span>{property.bathrooms} {property.bathrooms === 1 ? 'Bath' : 'Baths'}</span>
-              </span>
+            <div className="flex items-center gap-3 min-w-0">
+              {property.propertyType === 'Land' ? (
+                <span className="flex items-center gap-1 font-semibold text-emerald-800 truncate">
+                  <Maximize2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>
+                    {property.landSize
+                      ? `${property.landSize.toLocaleString()} ${property.landSizeUnit || 'm²'}`
+                      : 'Land Plot'}
+                  </span>
+                </span>
+              ) : property.propertyType === 'Vehicle' ? (
+                <>
+                  <span className="flex items-center gap-1 font-semibold text-sky-900 truncate">
+                    <Car className="w-3.5 h-3.5 text-sky-600 shrink-0" />
+                    <span className="truncate">
+                      {property.vehicleDetails?.makeModel || property.vehicleDetails?.vehicleType || 'Vehicle'}
+                    </span>
+                  </span>
+                  {property.vehicleDetails?.mileage && (
+                    <span className="flex items-center gap-1 text-slate-600 shrink-0">
+                      <Gauge className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span>{property.vehicleDetails.mileage}</span>
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <span className="flex items-center gap-1">
+                    <Bed className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{property.bedrooms} {property.bedrooms === 1 ? 'Bed' : 'Beds'}</span>
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Bath className="w-3.5 h-3.5 text-slate-400" />
+                    <span>{property.bathrooms} {property.bathrooms === 1 ? 'Bath' : 'Baths'}</span>
+                  </span>
+                </>
+              )}
             </div>
 
             <span className="text-[11px] text-slate-400">

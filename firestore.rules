@@ -154,7 +154,18 @@ service cloud.firestore {
         data.createdAt is number && data.updatedAt is number &&
         (!('description' in data) || (data.description is string && data.description.size() <= 5000)) &&
         (!('photos' in data) || (data.photos is list && data.photos.size() <= 3)) &&
-        (!('amenities' in data) || (data.amenities is list && data.amenities.size() <= 30));
+        (!('amenities' in data) || (data.amenities is list && data.amenities.size() <= 30)) &&
+        (!('landSize' in data) || (data.landSize is number && data.landSize >= 0)) &&
+        (!('landSizeUnit' in data) || data.landSizeUnit in ['m²', 'ha']) &&
+        (!('vehicleDetails' in data) || (
+          data.vehicleDetails is map &&
+          (!('vehicleType' in data.vehicleDetails) || (data.vehicleDetails.vehicleType is string && data.vehicleDetails.vehicleType.size() <= 80)) &&
+          (!('makeModel' in data.vehicleDetails) || (data.vehicleDetails.makeModel is string && data.vehicleDetails.makeModel.size() <= 120)) &&
+          (!('colour' in data.vehicleDetails) || (data.vehicleDetails.colour is string && data.vehicleDetails.colour.size() <= 50)) &&
+          (!('condition' in data.vehicleDetails) || (data.vehicleDetails.condition is string && data.vehicleDetails.condition.size() <= 60)) &&
+          (!('mileage' in data.vehicleDetails) || (data.vehicleDetails.mileage is string && data.vehicleDetails.mileage.size() <= 60)) &&
+          (!('fuelGauge' in data.vehicleDetails) || (data.vehicleDetails.fuelGauge is string && data.vehicleDetails.fuelGauge.size() <= 60))
+        ));
     }
 
     match /properties/{propertyId} {
