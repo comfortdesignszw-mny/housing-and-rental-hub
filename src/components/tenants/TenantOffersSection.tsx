@@ -277,7 +277,7 @@ export const TenantOffersSection: React.FC<TenantOffersSectionProps> = ({
                 }
 
                 const waReplyText = encodeURIComponent(
-                  `Hello ${offer.landlordName}, thank you for your property offer on Comfort Housing: "${offer.propertyName}" for $${offer.rentUsd}/mo in ${offer.location}. I received your proposal and would like to arrange a viewing.`
+                  `Hello ${offer.landlordName}, thank you for your property offer on Comfort Property Listings: "${offer.propertyName}" for $${offer.rentUsd}/mo in ${offer.location}. I received your proposal and would like to arrange a viewing.`
                 );
 
                 return (

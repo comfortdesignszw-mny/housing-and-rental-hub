@@ -37,10 +37,10 @@ export const Footer: React.FC<FooterProps> = ({
               </div>
               <div>
                 <span className="font-extrabold text-white text-base tracking-tight block">
-                  Comfort Housing
+                  Comfort Listings
                 </span>
                 <span className="text-[10px] text-emerald-400 font-semibold tracking-wider uppercase block -mt-0.5">
-                  Rental Hub Zimbabwe
+                  Comfort Property Listings
                 </span>
               </div>
             </div>
@@ -126,7 +126,7 @@ export const Footer: React.FC<FooterProps> = ({
         <div className="max-w-6xl mx-auto flex flex-col items-center justify-center text-center space-y-2">
           {/* Copyright Statement */}
           <p className="text-xs sm:text-sm font-bold text-slate-300 tracking-wide">
-            @2026 Comfort Housing and Rental Hub. All Rights Reserved.
+            @2026 Comfort Property Listings. All Rights Reserved.
           </p>
 
           {/* Brand Statement below Copyright message */}

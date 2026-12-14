@@ -23,7 +23,7 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
                 Terms of Service &amp; Community Safety Rules
               </h3>
               <p className="text-xs text-slate-300">
-                Comfort Housing and Rental Hub • Effective December 2026
+                Comfort Property Listings • Effective December 2026
               </p>
             </div>
           </div>
@@ -39,7 +39,7 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
         {/* Scrollable Content */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs sm:text-sm text-slate-600 leading-relaxed">
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-900 font-medium">
-            Please read these Terms of Service carefully before creating an account, publishing property listings, submitting accommodation requests, reporting listings, or engaging in rental communications on Comfort Housing and Rental Hub.
+            Please read these Terms of Service carefully before creating an account, publishing property listings, submitting accommodation requests, reporting listings, or engaging in rental communications on Comfort Property Listings.
           </div>
 
           <section className="space-y-2">
@@ -47,10 +47,10 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
               <span>1. Acceptance of Terms &amp; Nature of Platform</span>
             </h4>
             <p>
-              By accessing or using <strong>Comfort Housing and Rental Hub</strong> (&quot;ComfortHub&quot;, &quot;the Platform&quot;), accessible via web browser or installed progressive web application (PWA), you agree to be bound by these Terms of Service and all applicable laws and regulations of the Republic of Zimbabwe. If you do not agree with any of these terms, you are prohibited from using or accessing this platform.
+              By accessing or using <strong>Comfort Property Listings</strong> (&quot;the Platform&quot;), accessible via web browser or installed progressive web application (PWA), you agree to be bound by these Terms of Service and all applicable laws and regulations of the Republic of Zimbabwe. If you do not agree with any of these terms, you are prohibited from using or accessing this platform.
             </p>
             <p>
-              ComfortHub operates as a digital housing marketplace and management platform connecting landlords, property managers, registered real estate agents, tenants, and roommate seekers across Zimbabwean cities including Harare, Bulawayo, Gweru, Mutare, Chinhoyi, Masvingo, Victoria Falls, and surrounding districts. ComfortHub is not an estate agency itself, does not own advertised properties, and does not hold security deposits or rental payments in escrow.
+              Comfort Property Listings operates as a digital housing marketplace and management platform connecting landlords, property managers, registered real estate agents, tenants, and roommate seekers across Zimbabwean cities including Harare, Bulawayo, Gweru, Mutare, Chinhoyi, Masvingo, Victoria Falls, and surrounding districts. Comfort Property Listings is not an estate agency itself, does not own advertised properties, and does not hold security deposits or rental payments in escrow.
             </p>
           </section>
 
@@ -92,7 +92,7 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
                 <strong>Accurate Pricing &amp; Custom Terms:</strong> All details—including monthly USD rent or asking price, security deposit requirements, bedroom/bathroom counts, suburb, availability dates, and any custom entries provided via &quot;Other (Specify)&quot; fields (property type, rent pricing basis, custom amenities, or sale payment terms)—are truthful and non-misleading.
               </li>
               <li>
-                <strong>Upload Cap &amp; Default Placeholder Media:</strong> Each property listing supports a maximum of <strong>three (3) uploaded photos</strong>, compressed on-device for fast loading. If no property photo is uploaded, the Platform automatically displays the official 3D Comfort Housing icon as the listing placeholder image.
+                <strong>Upload Cap &amp; Default Placeholder Media:</strong> Each property listing supports a maximum of <strong>three (3) uploaded photos</strong>, compressed on-device for fast loading. If no property photo is uploaded, the Platform automatically displays the official 3D Comfort Property Listings icon as the listing placeholder image.
               </li>
               <li>
                 <strong>Global Public Visibility &amp; Contact Isolation:</strong> Public non-personal listing details sync globally to signed-in users and guest browsers. Owner phone numbers and email addresses are stored in isolated private contact records accessible only to signed-in users engaging with the listing.
@@ -146,10 +146,10 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
               <span>7. Direct Communication &amp; Advance-Fee Safety Warning</span>
             </h4>
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs">
-              <strong>CRITICAL SAFETY NOTICE:</strong> Never send advance rent payments, viewing fees, or security deposits via EcoCash, InnBucks, Mukuru, or bank transfer prior to physically inspecting the premises in person and verifying the identity and ownership documents of the landlord or authorized agent. ComfortHub will never request payment on behalf of an owner.
+              <strong>CRITICAL SAFETY NOTICE:</strong> Never send advance rent payments, viewing fees, or security deposits via EcoCash, InnBucks, Mukuru, or bank transfer prior to physically inspecting the premises in person and verifying the identity and ownership documents of the landlord or authorized agent. Comfort Property Listings will never request payment on behalf of an owner.
             </div>
             <p>
-              ComfortHub facilitates direct encrypted in-app messaging and WhatsApp links between consenting signed-in parties. Harassment, discrimination, fraud, or spam via platform communication channels results in immediate account suspension or permanent banning.
+              Comfort Property Listings facilitates direct encrypted in-app messaging and WhatsApp links between consenting signed-in parties. Harassment, discrimination, fraud, or spam via platform communication channels results in immediate account suspension or permanent banning.
             </p>
           </section>
 
@@ -158,7 +158,7 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
               <span>8. Offline-First Sync, Conflict Resolution &amp; Shared-Phone Logout Wipe</span>
             </h4>
             <p>
-              ComfortHub uses an offline-first local IndexedDB cache paired with cloud synchronization and Firebase App Check bot protection:
+              Comfort Property Listings uses an offline-first local IndexedDB cache paired with cloud synchronization and Firebase App Check bot protection:
             </p>
             <ul className="list-disc pl-5 space-y-1">
               <li>Offline edits are queued securely under your authenticated user ID and reconciled against newer cloud updates (server-wins conflict protection) upon reconnection.</li>
@@ -186,7 +186,7 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
                 ABSOLUTE DEVELOPER &amp; SYSTEM LIABILITY DISCLAIMER:
               </p>
               <p>
-                Comfort Housing and Rental Hub, Comfort Designs, and the application system developers operate strictly as a technical intermediary and hosting provider. <strong>The app developers and platform operators are NOT liable for any property photographs, floor plans, blueprints, architectural drawings, documents, or media files uploaded by third-party users if they violate or infringe any domestic or international copyright law, trademark, or intellectual property right.</strong>
+                Comfort Property Listings, Comfort Designs, and the application system developers operate strictly as a technical intermediary and hosting provider. <strong>The app developers and platform operators are NOT liable for any property photographs, floor plans, blueprints, architectural drawings, documents, or media files uploaded by third-party users if they violate or infringe any domestic or international copyright law, trademark, or intellectual property right.</strong>
               </p>
               <p>
                 Users who upload property photos, advertisements, or media warrant that they hold full copyright ownership or express written authorization and agree to indemnify the platform developers against third-party claims.
@@ -209,7 +209,7 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
               <span>11. Age Gate &amp; Age Restrictions (Strictly Above 16 Years)</span>
             </h4>
             <p>
-              Comfort Housing enforces a strict age gate. You must be <strong>above 16 years of age (17 years or older)</strong> to register an individual account or execute rental transactions.
+              Comfort Property Listings enforces a strict age gate. You must be <strong>above 16 years of age (17 years or older)</strong> to register an individual account or execute rental transactions.
             </p>
             <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-950 text-xs">
               <strong>Juvenile Registration Policy:</strong> Independent registration by individuals aged 16 or younger is strictly prohibited. A parent or legal guardian must create, control, and administer any account on a juvenile&apos;s behalf.
@@ -230,13 +230,13 @@ export const TermsOfServiceModal: React.FC<TermsOfServiceModalProps> = ({ isOpen
               <span>13. Pro Subscriptions, Intellectual Property &amp; Governing Law</span>
             </h4>
             <p>
-              Paid Landlord Pro and Agent Portfolio Pro tiers auto-renew per cycle with 3-day advance reminders and one-click cancellation without penalties. All platform interfaces, code architecture, and the 3D Comfort Housing brand assets belong exclusively to <strong>Comfort Designs</strong>. To the fullest extent permitted by law, ComfortHub and Comfort Designs are not liable for indirect or consequential damages arising from user disputes, property viewings, or lease defaults. These Terms are governed by the laws of the Republic of Zimbabwe.
+              Paid Landlord Pro and Agent Portfolio Pro tiers auto-renew per cycle with 3-day advance reminders and one-click cancellation without penalties. All platform interfaces, code architecture, and the 3D Comfort Property Listings brand assets belong exclusively to <strong>Comfort Designs</strong>. To the fullest extent permitted by law, Comfort Property Listings and Comfort Designs are not liable for indirect or consequential damages arising from user disputes, property viewings, or lease defaults. These Terms are governed by the laws of the Republic of Zimbabwe.
             </p>
           </section>
 
           <section className="space-y-1 pt-2 border-t border-slate-200 text-xs text-slate-500">
             <p>For questions, abuse appeals, or formal legal notices, contact: <strong>comfort.designszw@gmail.com</strong></p>
-            <p>@2026 Comfort Housing and Rental Hub. All Rights Reserved. Designed by Comfort Designs - +263772824132</p>
+            <p>@2026 Comfort Property Listings. All Rights Reserved. Designed by Comfort Designs - +263772824132</p>
           </section>
         </div>
 

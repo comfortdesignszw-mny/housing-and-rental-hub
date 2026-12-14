@@ -880,7 +880,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                   cleanPhone = '263' + cleanPhone.substring(1);
                 }
                 const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(
-                  `Hello ${app.applicantName}, I am following up on your rental application for "${app.propertyName}" on Comfort Housing Hub.`
+                  `Hello ${app.applicantName}, I am following up on your rental application for "${app.propertyName}" on Comfort Property Listings.`
                 )}`;
 
                 return (

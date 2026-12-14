@@ -295,7 +295,7 @@ export const RoommateProfileModal: React.FC<RoommateProfileModalProps> = ({
                   </a>
 
                   <a
-                    href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hi ${profile.name}, I saw your roommate profile on Comfort Housing Hub and wanted to connect about finding accommodation.`)}`}
+                    href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(`Hi ${profile.name}, I saw your roommate profile on Comfort Property Listings and wanted to connect about finding accommodation.`)}`}
                     target="_blank"
                     rel="noreferrer"
                     className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition"

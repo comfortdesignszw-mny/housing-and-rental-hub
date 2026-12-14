@@ -23,7 +23,7 @@ export const CopyrightAgentModal: React.FC<CopyrightAgentModalProps> = ({ isOpen
                 Designated Copyright & DMCA Agent
               </h3>
               <p className="text-xs text-slate-300">
-                Comfort Housing and Rental Hub • Notice & Developer Liability Disclaimer
+                Comfort Property Listings • Notice & Developer Liability Disclaimer
               </p>
             </div>
           </div>
@@ -45,7 +45,7 @@ export const CopyrightAgentModal: React.FC<CopyrightAgentModalProps> = ({ isOpen
               <span>Developer & System Liability Disclaimer</span>
             </div>
             <p className="leading-relaxed">
-              <strong>NOTICE:</strong> Comfort Housing and Rental Hub, Comfort Designs, and the application system developers act solely as technical intermediaries and hosting platforms. <strong>The app developers and system architects are NOT liable for any property photographs, floor plans, blueprints, descriptions, or files uploaded by third-party users if they violate copyright laws, trademarks, or intellectual property rights.</strong>
+              <strong>NOTICE:</strong> Comfort Property Listings, Comfort Designs, and the application system developers act solely as technical intermediaries and hosting platforms. <strong>The app developers and system architects are NOT liable for any property photographs, floor plans, blueprints, descriptions, or files uploaded by third-party users if they violate copyright laws, trademarks, or intellectual property rights.</strong>
             </p>
             <p className="text-[11px] text-rose-900">
               Users who upload files warrant that they possess legal ownership or express written authorization. Infringing materials will be expeditiously disabled upon receipt of a valid notice.
@@ -62,7 +62,7 @@ export const CopyrightAgentModal: React.FC<CopyrightAgentModalProps> = ({ isOpen
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-slate-700">
                 <div>
                   <span className="text-[10px] text-slate-400 uppercase font-bold block">Service Provider</span>
-                  <span className="font-bold text-slate-900">Comfort Housing and Rental Hub</span>
+                  <span className="font-bold text-slate-900">Comfort Property Listings</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-400 uppercase font-bold block">Designated DMCA Agent</span>
@@ -91,11 +91,11 @@ export const CopyrightAgentModal: React.FC<CopyrightAgentModalProps> = ({ isOpen
               <span>How to Submit a Copyright Infringement Notice</span>
             </h4>
             <p>
-              If you believe in good faith that any photo, listing image, or file uploaded to Comfort Housing infringes your copyright, please deliver a written notice containing:
+              If you believe in good faith that any photo, listing image, or file uploaded to Comfort Property Listings infringes your copyright, please deliver a written notice containing:
             </p>
             <ol className="list-decimal pl-5 space-y-1 text-slate-700 text-xs">
               <li>Identification of the copyrighted work claimed to have been infringed.</li>
-              <li>Identification of the specific listing URL or Property ID on ComfortHub where the infringing material appears (you may also flag the listing immediately via the in-app <strong>Report Listing &rarr; Copyright Violation</strong> button).</li>
+              <li>Identification of the specific listing URL or Property ID on Comfort Property Listings where the infringing material appears (you may also flag the listing immediately via the in-app <strong>Report Listing &rarr; Copyright Violation</strong> button).</li>
               <li>Your contact information including legal name, email address, physical address, and telephone number.</li>
               <li>A statement that you have a good-faith belief that use of the material is not authorized by the copyright owner, agent, or the law.</li>
               <li>A statement made under penalty of perjury that the information in the notification is accurate and that you are authorized to act on behalf of the copyright owner.</li>

@@ -243,7 +243,7 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
     let waText = '';
     if (isSale) {
       waText =
-        `*Purchase Enquiry / Order - Comfort Housing Hub Zimbabwe*\n\n` +
+        `*Purchase Enquiry / Order - Comfort Property Listings Zimbabwe*\n\n` +
         `*Property for Sale:* ${property.name}\n` +
         `*Location:* ${property.address || `${property.suburb}, ${property.city}`}\n` +
         `*Asking Price:* $${(property.askingPriceUsd || property.rentUsd).toLocaleString()} USD\n` +
@@ -253,11 +253,11 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
         `*Contact Phone:* ${applicantPhone.trim()}\n` +
         (applicantEmail.trim() ? `*Email Address:* ${applicantEmail.trim()}\n` : '') +
         `*Message to the Seller:*\n"${message.trim()}"\n\n` +
-        `_Sent via Comfort Housing & Rental Hub (Zimbabwe Real Estate Platform)_`;
+        `_Sent via Comfort Property Listings (Zimbabwe Real Estate Platform)_`;
     } else {
       const rentBasisLabel = property.rentBasis ? ` ${property.rentBasis}` : '/month';
       waText =
-        `*Rental Application - Comfort Housing Hub Zimbabwe*\n\n` +
+        `*Rental Application - Comfort Property Listings Zimbabwe*\n\n` +
         `*Property:* ${property.name}\n` +
         `*Address:* ${property.address}, ${property.suburb}, ${property.city}\n` +
         `*Rent:* $${property.rentUsd} USD${rentBasisLabel}\n` +
@@ -271,7 +271,7 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
         `*Employment / Profession:* ${employmentStatus.trim()}\n` +
         `*Monthly Income:* ${incomeValue ? `$${incomeValue} USD` : 'Not specified'}\n` +
         `*Message from Applicant:*\n"${message.trim()}"\n\n` +
-        `_Sent via Comfort Housing & Rental Hub (Offline-First Zimbabwe Platform)_`;
+        `_Sent via Comfort Property Listings (Offline-First Zimbabwe Platform)_`;
     }
 
     // Normalize phone number for WhatsApp (only if phone was resolved)

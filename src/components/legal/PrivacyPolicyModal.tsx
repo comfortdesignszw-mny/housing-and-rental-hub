@@ -23,7 +23,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
                 Privacy Policy &amp; Data Protection Notice
               </h3>
               <p className="text-xs text-slate-300">
-                Comfort Housing and Rental Hub • Effective December 2026
+                Comfort Property Listings • Effective December 2026
               </p>
             </div>
           </div>
@@ -39,7 +39,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
         {/* Scrollable Content */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-xs sm:text-sm text-slate-600 leading-relaxed">
           <div className="bg-teal-50 border border-teal-200 rounded-xl p-3.5 text-xs text-teal-950 font-medium">
-            At Comfort Housing and Rental Hub (&quot;ComfortHub&quot;), built by Comfort Designs, your privacy, contact isolation, and shared-device data safety are core architectural commitments. This policy explains what data we collect, how sensitive contact information is isolated, and how your device clears private records on logout.
+            At Comfort Property Listings, built by Comfort Designs, your privacy, contact isolation, and shared-device data safety are core architectural commitments. This policy explains what data we collect, how sensitive contact information is isolated, and how your device clears private records on logout.
           </div>
 
           <section className="space-y-2">
@@ -90,7 +90,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
               <span>3. Personal Data (PII) Isolation &amp; Role-Based Security</span>
             </h4>
             <p>
-              ComfortHub separates public housing details from private personal contact information:
+              Comfort Property Listings separates public housing details from private personal contact information:
             </p>
             <ul className="list-disc pl-5 space-y-1">
               <li>
@@ -146,7 +146,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
               <span>6. Third-Party Services &amp; Self-Hosted Typography</span>
             </h4>
             <p>
-              ComfortHub integrates with Firebase Authentication, Google Cloud Firestore, Firebase App Check (reCAPTCHA v3 bot verification where configured), WhatsApp deep-links, and the Web Share API. To prevent external font-server IP tracking, ComfortHub does not load external font CDNs and renders using self-hosted system typography.
+              Comfort Property Listings integrates with Firebase Authentication, Google Cloud Firestore, Firebase App Check (reCAPTCHA v3 bot verification where configured), WhatsApp deep-links, and the Web Share API. To prevent external font-server IP tracking, Comfort Property Listings does not load external font CDNs and renders using self-hosted system typography.
             </p>
           </section>
 
@@ -182,13 +182,13 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
               <span>10. Compliance with Zimbabwean Data Protection Legislation</span>
             </h4>
             <p>
-              ComfortHub adheres to the principles of lawful processing, purpose limitation, transparency, and data minimization set forth in the <strong>Cyber and Data Protection Act [Chapter 12:07] of Zimbabwe</strong>.
+              Comfort Property Listings adheres to the principles of lawful processing, purpose limitation, transparency, and data minimization set forth in the <strong>Cyber and Data Protection Act [Chapter 12:07] of Zimbabwe</strong>.
             </p>
           </section>
 
           <section className="space-y-1 pt-2 border-t border-slate-200 text-xs text-slate-500">
             <p>For privacy inquiries or data rights requests, contact our privacy desk: <strong>comfort.designszw@gmail.com</strong></p>
-            <p>@2026 Comfort Housing and Rental Hub. All Rights Reserved. Designed by Comfort Designs - +263772824132</p>
+            <p>@2026 Comfort Property Listings. All Rights Reserved. Designed by Comfort Designs - +263772824132</p>
           </section>
         </div>
 

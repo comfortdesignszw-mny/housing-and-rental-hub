@@ -1,4 +1,4 @@
-// Background Service Worker notification handling for Comfort Housing and Rental Hub
+// Background Service Worker notification handling for Comfort Property Listings
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   if (self.navigator && 'clearAppBadge' in self.navigator) {
@@ -29,7 +29,7 @@ self.addEventListener('push', (event) => {
   if (!event.data) return;
   try {
     const payload = event.data.json();
-    const title = payload.title || 'Comfort Housing Alert';
+    const title = payload.title || 'Comfort Property Listings Alert';
     const options = {
       body: payload.message || payload.body || 'New rental alert for you.',
       icon: '/pwa-192x192.png',

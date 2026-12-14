@@ -17,7 +17,7 @@ export const PWAInstallButton: React.FC = () => {
       <button
         onClick={install}
         className="flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 transition active:scale-95"
-        title="Install Comfort Housing Hub on your phone"
+        title="Install Comfort Property Listings on your phone"
       >
         <Download className="w-3.5 h-3.5" />
         <span>Install App</span>

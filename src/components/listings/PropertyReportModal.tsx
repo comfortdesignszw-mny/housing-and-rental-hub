@@ -150,7 +150,7 @@ export const PropertyReportModal: React.FC<PropertyReportModalProps> = ({
                 Report Submitted to Administrators
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Thank you for helping keep Comfort Housing safe. Our admin team will review this report and suspend or ban offending accounts where warranted.
+                Thank you for helping keep Comfort Property Listings safe. Our admin team will review this report and suspend or ban offending accounts where warranted.
               </p>
             </div>
             <button

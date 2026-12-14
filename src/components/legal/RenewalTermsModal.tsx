@@ -23,7 +23,7 @@ export const RenewalTermsModal: React.FC<RenewalTermsModalProps> = ({ isOpen, on
                 Pro Subscription Renewal Terms
               </h3>
               <p className="text-xs text-slate-300">
-                Comfort Housing and Rental Hub • Automatic Renewal & Cancellation Policy
+                Comfort Property Listings • Automatic Renewal & Cancellation Policy
               </p>
             </div>
           </div>
@@ -39,7 +39,7 @@ export const RenewalTermsModal: React.FC<RenewalTermsModalProps> = ({ isOpen, on
         {/* Scrollable Content */}
         <div className="p-5 sm:p-6 overflow-y-auto space-y-4 text-xs sm:text-sm text-slate-600 leading-relaxed">
           <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3.5 text-xs text-emerald-950 font-medium">
-            All premium subscriptions on Comfort Housing (including Landlord Pro, Agent Portfolio Pro, and Featured Listing Boosts) are governed by clear, transparent renewal terms with no hidden penalties.
+            All premium subscriptions on Comfort Property Listings (including Landlord Pro, Agent Portfolio Pro, and Featured Listing Boosts) are governed by clear, transparent renewal terms with no hidden penalties.
           </div>
 
           <section className="space-y-1.5">

@@ -209,7 +209,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
         <div className="bg-gradient-to-r from-emerald-800 to-emerald-700 p-5 text-white flex items-center justify-between">
           <div>
             <h3 className="font-extrabold text-lg flex items-center gap-2">
-              <span>Comfort Housing Hub</span>
+              <span>Comfort Property Listings</span>
             </h3>
             <p className="text-xs text-emerald-100">
               {mode === 'signin'
@@ -636,7 +636,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onAuthent
                 {loading
                   ? 'Processing...'
                   : mode === 'signin'
-                  ? 'Sign In to Comfort Housing'
+                  ? 'Sign In to Comfort Property Listings'
                   : 'Create Account & Continue'}
               </span>
               {!loading && <ArrowRight className="w-3.5 h-3.5" />}

@@ -16,7 +16,7 @@ import { firebaseSyncService } from './firebaseSync';
 
 export interface AccountBackupData {
   version: 'comfort_backup_v1';
-  appName: 'Comfort Housing and Rental Hub';
+  appName: string;
   exportedAt: number;
   exportedAtFormatted: string;
   user: User;
@@ -53,7 +53,7 @@ export async function exportAccountData(user: User): Promise<Blob> {
 
   const backupObject: AccountBackupData = {
     version: 'comfort_backup_v1',
-    appName: 'Comfort Housing and Rental Hub',
+    appName: 'Comfort Property Listings',
     exportedAt: Date.now(),
     exportedAtFormatted: new Date().toISOString(),
     user: {
@@ -122,12 +122,12 @@ export async function parseAndValidateBackup(file: File): Promise<AccountBackupD
   }
 
   if (!parsed.user || !parsed.user.name) {
-    throw new Error('Backup file does not contain valid Comfort Housing account profile information.');
+    throw new Error('Backup file does not contain valid Comfort Property Listings account profile information.');
   }
 
   return {
     version: parsed.version || 'comfort_backup_v1',
-    appName: parsed.appName || 'Comfort Housing and Rental Hub',
+    appName: parsed.appName || 'Comfort Property Listings',
     exportedAt: typeof parsed.exportedAt === 'number' ? parsed.exportedAt : Date.now(),
     exportedAtFormatted: parsed.exportedAtFormatted || new Date().toISOString(),
     user: parsed.user,

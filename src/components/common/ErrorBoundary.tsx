@@ -44,7 +44,7 @@ export class ErrorBoundary extends React.Component<
                 Something needed a quick refresh
               </h2>
               <p className="text-xs text-slate-600 leading-relaxed">
-                {this.state.errorMessage || 'A temporary display issue occurred. Reload to continue browsing Comfort Housing.'}
+                {this.state.errorMessage || 'A temporary display issue occurred. Reload to continue browsing Comfort Property Listings.'}
               </p>
             </div>
             <button

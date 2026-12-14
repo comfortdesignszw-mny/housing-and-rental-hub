@@ -48,17 +48,40 @@ export const PromotionalCarousel: React.FC = () => {
         onMouseLeave={() => setIsPaused(false)}
         className="relative my-2 mx-auto max-w-6xl px-1 sm:px-4"
       >
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-slate-900 via-slate-950 to-emerald-950 p-3.5 sm:p-5 shadow-md border border-emerald-500/30 text-white backdrop-blur-md group">
-          {/* Subtle background glow */}
-          <div className="absolute -top-12 -right-12 w-56 h-56 bg-emerald-500/15 rounded-full blur-2xl pointer-events-none" />
+        <div className="relative overflow-hidden rounded-2xl bg-slate-950 shadow-xl border border-white/25 ring-1 ring-emerald-400/20 text-white group">
+          {/* Layer 1: Attached/Uploaded Image as Full-Bleed Banner Background */}
+          <img
+            src={currentAd.imageUrl || '/icon.svg'}
+            alt=""
+            aria-hidden="true"
+            onError={e => {
+              (e.currentTarget as HTMLImageElement).src = '/icon.svg';
+            }}
+            className={`absolute inset-0 w-full h-full pointer-events-none select-none transition-transform duration-700 group-hover:scale-105 ${
+              isDefaultIcon
+                ? 'object-contain p-4 opacity-25 scale-105'
+                : 'object-cover scale-105 opacity-75'
+            }`}
+          />
 
-          <div className="relative z-10 flex flex-col sm:flex-row sm:items-stretch gap-3 sm:gap-4">
+          {/* Layer 2: Frosted Glassmorphism Overlay & High-Contrast Scrim */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-r from-slate-950/88 via-slate-900/76 to-emerald-950/78 backdrop-blur-md pointer-events-none"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-b from-white/12 via-transparent to-black/35 ring-1 ring-inset ring-white/20 rounded-2xl pointer-events-none"
+          />
+
+          {/* Layer 3: Glassmorphic Foreground Content + Matching Image Slot */}
+          <div className="relative z-10 p-3.5 sm:p-5 flex flex-col sm:flex-row sm:items-stretch gap-3 sm:gap-4">
             {/* Mobile Top Row: Thumbnail + Title/Badge */}
             <div className="flex items-start gap-3 sm:contents">
-              {/* Thumbnail Image */}
+              {/* Thumbnail Image (Same Image Placed in Banner Image Slot) */}
               <div
                 onClick={() => setSelectedAd(currentAd)}
-                className="relative w-20 h-20 sm:w-28 sm:h-28 rounded-xl overflow-hidden bg-slate-800 border border-emerald-500/30 shrink-0 shadow-xs cursor-pointer"
+                className="relative w-20 h-20 sm:w-32 sm:h-32 rounded-xl overflow-hidden bg-slate-900/70 border-2 border-white/40 ring-1 ring-black/25 shrink-0 shadow-lg cursor-pointer"
               >
                 <img
                   src={currentAd.imageUrl || '/icon.svg'}
@@ -67,10 +90,10 @@ export const PromotionalCarousel: React.FC = () => {
                     (e.currentTarget as HTMLImageElement).src = '/icon.svg';
                   }}
                   className={`w-full h-full ${
-                    isDefaultIcon ? 'object-contain p-2.5 bg-slate-900' : 'object-cover'
+                    isDefaultIcon ? 'object-contain p-2.5 bg-slate-900/90' : 'object-cover'
                   } group-hover:scale-105 transition-transform duration-300`}
                 />
-                <span className="absolute top-1 left-1 px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[8px] font-black uppercase tracking-wider">
+                <span className="absolute top-1 left-1 px-1.5 py-0.2 rounded bg-emerald-600/95 backdrop-blur-xs text-white text-[8px] font-black uppercase tracking-wider shadow-xs">
                   Ad
                 </span>
               </div>
@@ -78,7 +101,7 @@ export const PromotionalCarousel: React.FC = () => {
               {/* Mobile-only Title & Badge beside Thumbnail */}
               <div className="flex-1 min-w-0 sm:hidden space-y-1">
                 <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 inline-flex items-center gap-1">
+                  <span className="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-500/35 backdrop-blur-sm text-emerald-100 border border-emerald-300/40 inline-flex items-center gap-1 shadow-xs">
                     <Sparkles className="w-2.5 h-2.5" /> Featured Promo
                   </span>
                   {promoAds.length > 1 && (
@@ -88,7 +111,7 @@ export const PromotionalCarousel: React.FC = () => {
                         onClick={() =>
                           setCurrentIndex((currentIndex - 1 + promoAds.length) % promoAds.length)
                         }
-                        className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                        className="p-1 rounded-md bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/20 text-white transition cursor-pointer"
                         title="Previous"
                       >
                         <ChevronLeft className="w-3 h-3" />
@@ -96,7 +119,7 @@ export const PromotionalCarousel: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setCurrentIndex((currentIndex + 1) % promoAds.length)}
-                        className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                        className="p-1 rounded-md bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/20 text-white transition cursor-pointer"
                         title="Next"
                       >
                         <ChevronRight className="w-3 h-3" />
@@ -106,7 +129,7 @@ export const PromotionalCarousel: React.FC = () => {
                 </div>
                 <h4
                   onClick={() => setSelectedAd(currentAd)}
-                  className="text-sm font-black text-white leading-snug line-clamp-2 cursor-pointer"
+                  className="text-sm font-black text-white leading-snug line-clamp-2 cursor-pointer drop-shadow-sm"
                 >
                   {currentAd.title}
                 </h4>
@@ -114,15 +137,15 @@ export const PromotionalCarousel: React.FC = () => {
             </div>
 
             {/* Main Content Column */}
-            <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
+            <div className="flex-1 min-w-0 flex flex-col justify-between gap-2.5">
               <div className="space-y-1.5">
                 {/* Desktop Title & Badge */}
                 <div className="hidden sm:flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 flex items-center gap-1">
+                    <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-emerald-500/35 backdrop-blur-sm text-emerald-100 border border-emerald-300/40 flex items-center gap-1 shadow-xs">
                       <Sparkles className="w-2.5 h-2.5" /> Featured Promo
                     </span>
-                    <span className="text-[10px] text-slate-400">
+                    <span className="text-[10px] text-slate-200/90 font-medium drop-shadow-xs">
                       {currentIndex + 1} of {promoAds.length} • Rotates 2m
                     </span>
                   </div>
@@ -133,7 +156,7 @@ export const PromotionalCarousel: React.FC = () => {
                         onClick={() =>
                           setCurrentIndex((currentIndex - 1 + promoAds.length) % promoAds.length)
                         }
-                        className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                        className="p-1 rounded-md bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/20 text-white transition cursor-pointer"
                         title="Previous"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
@@ -141,7 +164,7 @@ export const PromotionalCarousel: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setCurrentIndex((currentIndex + 1) % promoAds.length)}
-                        className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                        className="p-1 rounded-md bg-white/15 hover:bg-white/25 backdrop-blur-sm border border-white/20 text-white transition cursor-pointer"
                         title="Next"
                       >
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -152,20 +175,20 @@ export const PromotionalCarousel: React.FC = () => {
 
                 <h4
                   onClick={() => setSelectedAd(currentAd)}
-                  className="hidden sm:block text-base font-black text-white leading-snug line-clamp-2 cursor-pointer"
+                  className="hidden sm:block text-base sm:text-lg font-black text-white leading-snug line-clamp-2 cursor-pointer drop-shadow-sm"
                 >
                   {currentAd.title}
                 </h4>
 
-                {/* Expanded Ad Description (visible in full except very long descriptions) */}
-                <p className="text-xs sm:text-[13px] text-slate-200 leading-relaxed line-clamp-5 sm:line-clamp-4 whitespace-pre-line">
+                {/* High-Contrast Frosted Reading Surface for Description */}
+                <p className="text-xs sm:text-[13px] text-white/95 font-medium leading-relaxed line-clamp-5 sm:line-clamp-4 whitespace-pre-line drop-shadow-xs bg-black/25 backdrop-blur-xs rounded-xl px-3 py-2 border border-white/10">
                   {currentAd.description}
                 </p>
               </div>
 
               {/* Contact & Actions Bar */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-white/10">
-                <span className="text-[11px] text-emerald-300/90 font-semibold truncate">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/20">
+                <span className="text-[11px] text-emerald-200 font-bold truncate drop-shadow-xs">
                   {currentAd.contactName} • {currentAd.contactPhone}
                 </span>
 
@@ -176,10 +199,10 @@ export const PromotionalCarousel: React.FC = () => {
                         currentAd.contactName
                       )},%20I%20saw%20your%20promotional%20ad%20"${encodeURIComponent(
                         currentAd.title
-                      )}"%20on%20Comfort%20Housing%20Hub.`}
+                      )}"%20on%20Comfort%20Property%20Listings.`}
                       target="_blank"
                       rel="noreferrer"
-                      className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold transition shadow-xs"
+                      className="flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-[11px] font-bold transition shadow-sm border border-emerald-400/30"
                       title="WhatsApp Advertiser"
                     >
                       <MessageSquare className="w-3 h-3" />
@@ -189,7 +212,7 @@ export const PromotionalCarousel: React.FC = () => {
 
                   <a
                     href={`tel:${currentAd.contactPhone}`}
-                    className="flex items-center gap-1 px-2.5 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-[11px] font-bold transition border border-white/10"
+                    className="flex items-center gap-1 px-2.5 py-1.5 bg-white/15 hover:bg-white/25 backdrop-blur-sm text-white rounded-lg text-[11px] font-bold transition border border-white/25"
                     title="Call Advertiser"
                   >
                     <Phone className="w-3 h-3" />
@@ -199,7 +222,7 @@ export const PromotionalCarousel: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setSelectedAd(currentAd)}
-                    className="px-2.5 py-1.5 bg-white/10 hover:bg-white/20 text-slate-100 rounded-lg text-[11px] font-semibold transition border border-white/10 cursor-pointer"
+                    className="px-2.5 py-1.5 bg-white/15 hover:bg-white/25 backdrop-blur-sm text-white rounded-lg text-[11px] font-bold transition border border-white/25 cursor-pointer"
                   >
                     Details
                   </button>
@@ -282,7 +305,7 @@ export const PromotionalCarousel: React.FC = () => {
                     selectedAd.contactName
                   )},%20I%20saw%20your%20promotional%20ad%20"${encodeURIComponent(
                     selectedAd.title
-                  )}"%20on%20Comfort%20Housing%20Hub.`}
+                  )}"%20on%20Comfort%20Property%20Listings.`}
                   target="_blank"
                   rel="noreferrer"
                   className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold text-center transition shadow-xs"

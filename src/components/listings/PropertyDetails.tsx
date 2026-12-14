@@ -740,7 +740,7 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
                         href={`https://wa.me/${cleanPhone}?text=${encodeURIComponent(
                           property.listingCategory === 'sale'
                             ? `Hello ${property.landlordName}, I would like to formally enquire about ${property.name}, in ${property.suburb}, ${property.city}. I am Interested to buy, Please reply confirming if the property is still available for sell and the terms of Purchase`
-                            : `Hello ${property.landlordName}, I am inquiring about your rental property "${property.name}" on Comfort Housing Hub.`
+                            : `Hello ${property.landlordName}, I am inquiring about your rental property "${property.name}" on Comfort Property Listings.`
                         )}`}
                         target="_blank"
                         rel="noreferrer"

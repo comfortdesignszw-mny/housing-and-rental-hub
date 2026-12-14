@@ -92,7 +92,7 @@ async function purgeSharedDeviceData(): Promise<void> {
   try {
     await notificationService.clearBadge();
     if (typeof document !== 'undefined') {
-      document.title = 'Comfort Housing and Rental Hub';
+      document.title = 'Comfort Property Listings';
     }
   } catch {}
 }
@@ -389,8 +389,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         subscriptionTier: 'free',
         subscriptionStatus: 'none',
         bio: companyName?.trim()
-          ? `${companyName.trim()} - Registered Property Management company on Comfort Housing.`
-          : `${finalRole.replace('_', ' ')} active on Comfort Housing.`,
+          ? `${companyName.trim()} - Registered Property Management company on Comfort Property Listings.`
+          : `${finalRole.replace('_', ' ')} active on Comfort Property Listings.`,
       };
 
       const cleanUser = sanitizeForFirestore(newUser);

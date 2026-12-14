@@ -113,7 +113,7 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
       setAvailableFrom(prop.availability);
       setAmenities(prop.amenities || []);
       setNotes(
-        `Hello ${propertyNeeded.tenantName}, I have this verified listing available on Comfort Housing: "${prop.name}" for $${prop.rentUsd}/mo. Features: ${prop.amenities?.slice(0, 4).join(', ')}.`
+        `Hello ${propertyNeeded.tenantName}, I have this verified listing available on Comfort Property Listings: "${prop.name}" for $${prop.rentUsd}/mo. Features: ${prop.amenities?.slice(0, 4).join(', ')}.`
       );
     }
   };
@@ -249,7 +249,7 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
     }
 
     const waText =
-      `*Property Offer from Comfort Housing Hub*\n\n` +
+      `*Property Offer from Comfort Property Listings*\n\n` +
       `Hello ${propertyNeeded.tenantName},\n` +
       `I saw your request for *${propertyNeeded.propertyTypeNeeded}* in *${propertyNeeded.locationPreferred}* (Budget: $${propertyNeeded.budgetUsd}/mo).\n\n` +
       `I have an accommodation offer for you:\n` +
@@ -261,7 +261,7 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
       `*Availability:* ${availableFrom}\n` +
       `*Message:* "${notes}"\n\n` +
       `Offered by: ${landlordName} (${landlordWhatsApp})\n` +
-      `_Sent via Comfort Housing Hub Zimbabwe_`;
+      `_Sent via Comfort Property Listings Zimbabwe_`;
 
     const waUrl = `https://wa.me/${cleanPhone}?text=${encodeURIComponent(waText)}`;
     const link = document.createElement('a');

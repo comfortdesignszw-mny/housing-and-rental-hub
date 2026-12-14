@@ -14,8 +14,8 @@ export default defineConfig(() => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
           id: '/',
-          name: 'Comfort Housing and Rental Hub',
-          short_name: 'Comfort Housing',
+          name: 'Comfort Property Listings',
+          short_name: 'Comfort Listings',
           description: 'Lightweight offline-first rental listings, landlord management & roommate matching for Zimbabwe.',
           theme_color: '#047857',
           background_color: '#f8fafc',

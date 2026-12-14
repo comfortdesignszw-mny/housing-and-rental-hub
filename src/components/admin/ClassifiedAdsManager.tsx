@@ -42,7 +42,7 @@ export const ClassifiedAdsManager: React.FC = () => {
   const [compressStats, setCompressStats] = useState<string | null>(null);
 
   const [contactName, setContactName] = useState(
-    currentUser?.name || 'Comfort Housing Hub Admin'
+    currentUser?.name || 'Comfort Property Listings Admin'
   );
   const [contactPhone, setContactPhone] = useState(currentUser?.phone || '+263772824132');
   const [whatsappNumber, setWhatsappNumber] = useState(
@@ -80,7 +80,7 @@ export const ClassifiedAdsManager: React.FC = () => {
     setUrlInput('');
     setCompressStats(null);
     setFormError(null);
-    setContactName(currentUser?.name || 'Comfort Housing Hub Admin');
+    setContactName(currentUser?.name || 'Comfort Property Listings Admin');
     setContactPhone(currentUser?.phone || '+263772824132');
     setWhatsappNumber(currentUser?.whatsappNumber || currentUser?.phone || '+263772824132');
     setContactEmail(currentUser?.email || 'comfort.designszw@gmail.com');
@@ -617,7 +617,7 @@ export const ClassifiedAdsManager: React.FC = () => {
 
                     {imageMode === 'default' && (
                       <p className="text-[11px] text-slate-600 font-medium">
-                        Using official Comfort Housing 3D <strong>icon.svg</strong> as the ad graphic.
+                        Using official Comfort Property Listings 3D <strong>icon.svg</strong> as the ad graphic.
                       </p>
                     )}
 

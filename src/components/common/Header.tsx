@@ -97,14 +97,14 @@ export const Header: React.FC<HeaderProps> = ({
           <div>
             <div className="flex items-center gap-1.5">
               <span className="font-extrabold text-sm sm:text-base tracking-tight text-slate-900">
-                Comfort Housing
+                Comfort Listings
               </span>
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold border border-emerald-200/60 hidden sm:inline-flex items-center gap-1">
                 <span>🇿🇼</span> Zimbabwe
               </span>
             </div>
             <p className="text-[10px] text-slate-500 hidden sm:block -mt-0.5">
-              Real World Rentals, Property Sales. Verified Properties
+              Comfort Property Listings • Verified Rentals &amp; Sales
             </p>
           </div>
         </div>
@@ -218,7 +218,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onOpenAuthModal}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl text-xs font-bold transition shadow-xs cursor-pointer shrink-0"
-              title="Sign in or register for Comfort Housing"
+              title="Sign in or register for Comfort Property Listings"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span>Log In</span>

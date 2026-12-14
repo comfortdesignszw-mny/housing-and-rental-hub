@@ -125,7 +125,7 @@ export const PropertyNeededCard: React.FC<PropertyNeededCardProps> = ({
   const foundText = getFoundCountdown();
 
   const waText = encodeURIComponent(
-    `Hello ${propertyNeeded.tenantName}, I saw your accommodation request on ComfortHub for "${propertyNeeded.propertyTypeNeeded}" in ${propertyNeeded.locationPreferred} (Budget: $${propertyNeeded.budgetUsd}/mo). I have an available property and would love to discuss.`
+    `Hello ${propertyNeeded.tenantName}, I saw your accommodation request on Comfort Property Listings for "${propertyNeeded.propertyTypeNeeded}" in ${propertyNeeded.locationPreferred} (Budget: $${propertyNeeded.budgetUsd}/mo). I have an available property and would love to discuss.`
   );
 
   const handleContactAction = async (e: React.MouseEvent, mode: 'whatsapp' | 'call') => {

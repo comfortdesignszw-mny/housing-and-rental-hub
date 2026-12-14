@@ -375,10 +375,10 @@ export const RentCollection: React.FC = () => {
           <div className="bg-white w-full max-w-sm rounded-2xl shadow-2xl overflow-hidden p-6 space-y-4 animate-in zoom-in-95 duration-150 border-2 border-slate-100">
             <div className="text-center border-b border-dashed border-slate-300 pb-3 space-y-1">
               <span className="text-[10px] font-extrabold uppercase tracking-widest text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-                Official Housing Hub Receipt
+                Official Property Listings Receipt
               </span>
               <h3 className="font-extrabold text-base text-slate-900 mt-1">
-                Comfort Housing Hub 🇿🇼
+                Comfort Property Listings 🇿🇼
               </h3>
               <p className="text-[10px] text-slate-400">
                 Receipt No: {selectedReceipt.receiptNumber || 'REC-2026-992'}

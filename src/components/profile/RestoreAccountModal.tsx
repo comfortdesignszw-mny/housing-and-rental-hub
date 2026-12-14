@@ -110,7 +110,7 @@ export const RestoreAccountModal: React.FC<RestoreAccountModalProps> = ({
                 </div>
                 <div className="space-y-1">
                   <p className="font-extrabold text-slate-800 text-sm">
-                    {selectedFile ? selectedFile.name : 'Select Comfort Housing JSON Backup'}
+                    {selectedFile ? selectedFile.name : 'Select Comfort Property Listings JSON Backup'}
                   </p>
                   <p className="text-xs text-slate-500">
                     Click to browse your device for your <code className="text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-mono">.json</code> backup file
@@ -131,7 +131,7 @@ export const RestoreAccountModal: React.FC<RestoreAccountModalProps> = ({
               <div className="bg-slate-100/80 rounded-xl p-3 text-xs text-slate-600 space-y-1">
                 <p className="font-bold text-slate-900">Supported formats:</p>
                 <p>
-                  Comfort Housing and Rental Hub JSON export files (e.g., <span className="font-mono text-slate-800">comfort_housing_backup_*.json</span>).
+                  Comfort Property Listings JSON export files (e.g., <span className="font-mono text-slate-800">comfort_housing_backup_*.json</span>).
                 </p>
               </div>
             </div>

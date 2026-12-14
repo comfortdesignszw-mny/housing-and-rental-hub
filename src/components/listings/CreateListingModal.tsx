@@ -1249,7 +1249,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
             {photos.length === 0 ? (
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-3">
                 <div className="w-12 h-12 rounded-lg bg-emerald-700/10 border border-emerald-500/20 p-1 shrink-0 overflow-hidden">
-                  <img src="/icon.svg" alt="Comfort Housing Default" className="w-full h-full object-contain" />
+                  <img src="/icon.svg" alt="Comfort Property Listings Default" className="w-full h-full object-contain" />
                 </div>
                 <div className="text-[11px] text-slate-500 leading-tight">
                   <span className="font-bold text-slate-800 block">No property photos uploaded</span>

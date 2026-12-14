@@ -131,7 +131,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
 
     await notificationService.dispatchNotification({
       id: `test_${Date.now()}`,
-      title: 'Comfort Housing Rental Alert',
+      title: 'Comfort Property Listings Alert',
       message: 'New verified 3-Bedroom cottage match in Avondale, Harare ($450/mo with borehole water & solar power).',
       type: 'property_match',
       actionUrl: 'listings',

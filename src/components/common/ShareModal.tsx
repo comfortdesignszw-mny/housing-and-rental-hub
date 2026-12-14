@@ -51,10 +51,10 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 🛏️ ${property.bedrooms} Bed${property.bedrooms === 1 ? '' : 's'} • 🚿 ${property.bathrooms} Bath${property.bathrooms === 1 ? '' : 's'}
 ✨ Features: ${amenitiesList}
 ${property.description ? `📝 ${property.description.slice(0, 140)}...\n` : ''}
-👉 View photos, verified details & connect with owner on ComfortHub:
+👉 View photos, verified details & connect with owner on Comfort Property Listings:
 ${shareUrl}`;
 
-    tweetText = `🏡 ${property.name} in ${property.suburb}, ${property.city} - ${priceText}! View full listing on ComfortHub: ${shareUrl}`;
+    tweetText = `🏡 ${property.name} in ${property.suburb}, ${property.city} - ${priceText}! View full listing on Comfort Property Listings: ${shareUrl}`;
   } else if (propertyNeeded) {
     shareTitle = `Tenant Accommodation Request: ${propertyNeeded.propertyTypeNeeded}`;
     shareUrl = `${origin}/?propertyNeeded=${propertyNeeded.id}`;
@@ -69,10 +69,10 @@ ${shareUrl}`;
 🗓️ Move-in: ${propertyNeeded.availabilityDate}
 ✨ Requested: ${amenitiesList}
 ${propertyNeeded.description ? `📝 "${propertyNeeded.description.slice(0, 140)}"\n` : ''}
-👉 Have a matching property? Send an offer or contact tenant directly on ComfortHub:
+👉 Have a matching property? Send an offer or contact tenant directly on Comfort Property Listings:
 ${shareUrl}`;
 
-    tweetText = `🔍 Needed: ${propertyNeeded.propertyTypeNeeded} in ${propertyNeeded.locationPreferred} (Budget: $${propertyNeeded.budgetUsd}/mo). Submit offers on ComfortHub: ${shareUrl}`;
+    tweetText = `🔍 Needed: ${propertyNeeded.propertyTypeNeeded} in ${propertyNeeded.locationPreferred} (Budget: $${propertyNeeded.budgetUsd}/mo). Submit offers on Comfort Property Listings: ${shareUrl}`;
   }
 
   const handleCopyLink = async () => {
@@ -134,7 +134,7 @@ ${shareUrl}`;
                 Share to Social Platforms
               </h3>
               <p className="text-[11px] text-slate-300">
-                Maintains ComfortHub branding & redirects users directly back
+                Maintains Comfort Property Listings branding & redirects users directly back
               </p>
             </div>
           </div>
@@ -279,7 +279,7 @@ ${shareUrl}`;
               {fullShareText}
             </div>
             <p className="text-[10px] text-slate-400 italic">
-              Contains deep link and ComfortHub branding to ensure inquiries return to the app.
+              Contains deep link and Comfort Property Listings branding to ensure inquiries return to the app.
             </p>
           </div>
         </div>

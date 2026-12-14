@@ -77,7 +77,7 @@ function MainAppContent() {
   // Sync native app badge icon counter and page title so users see unread counts even when app is closed or on phone launcher
   useEffect(() => {
     notificationService.updateBadge(totalUnreadCount);
-    const baseTitle = 'Comfort Housing and Rental Hub';
+    const baseTitle = 'Comfort Property Listings';
     document.title = totalUnreadCount > 0 ? `(${totalUnreadCount}) ${baseTitle}` : baseTitle;
   }, [totalUnreadCount]);
 

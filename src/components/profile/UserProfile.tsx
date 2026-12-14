@@ -627,7 +627,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
               Guest Mode
             </span>
             <p className="text-xs sm:text-sm text-slate-500 max-w-sm mx-auto leading-relaxed pt-1">
-              You are currently browsing Comfort Housing in guest mode. Sign in or register to publish rental properties, apply directly, and connect with verified roommates across Zimbabwe.
+              You are currently browsing Comfort Property Listings in guest mode. Sign in or register to publish rental properties, apply directly, and connect with verified roommates across Zimbabwe.
             </p>
           </div>
 
@@ -1650,7 +1650,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Restore or migrate your account records, properties, and accommodation requests quickly by uploading a valid Comfort Housing JSON backup file.
+                  Restore or migrate your account records, properties, and accommodation requests quickly by uploading a valid Comfort Property Listings JSON backup file.
                 </p>
               </div>
 
@@ -1845,7 +1845,7 @@ export const UserProfile: React.FC<UserProfileProps> = ({
                   onClick={async () => {
                     await notificationService.dispatchNotification({
                       id: `test_profile_${Date.now()}`,
-                      title: 'Comfort Housing Hub Alert',
+                      title: 'Comfort Property Listings Alert',
                       message: 'Verified notification test: Chime sound, screen wake, and top bar notification tile active!',
                       type: 'property_match',
                       actionUrl: 'listings',
