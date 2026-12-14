@@ -283,7 +283,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
             {isGuest ? 'Guest View Mode' : isTenantView ? 'Tenant Portal' : 'Property Management Suite'}
           </span>
           <h1 className="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight mt-1">
-            {isTenantView ? 'My Tenancy & Accommodation' : 'Landlord Management Hub'}
+            {isTenantView ? 'My Tenancy & Accommodation' : 'Listings Management'}
           </h1>
           <p className="text-xs text-slate-500">
             {isGuest
@@ -418,22 +418,22 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
         </div>
       )}
 
-      {/* Sub-tab Navigation */}
-      <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-2xl overflow-x-auto">
+      {/* Sub-tab Navigation (3 side by side per row, wrapping cleanly without overflow on phone view) */}
+      <div className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-slate-100 p-1.5 rounded-2xl w-full max-w-full overflow-hidden">
         {/* Primary Tab for Tenant: Property Owners Offers */}
         {isTenantView && (
           <button
             onClick={() => setActiveSubTab('property_offers')}
-            className={`flex-1 min-w-[170px] py-2 text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center gap-1 leading-tight ${
               activeSubTab === 'property_offers'
                 ? 'bg-teal-700 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900 bg-white/70'
             }`}
           >
-            <span>Property Owners Offers</span>
+            <span className="break-words">Property Owners Offers</span>
             {pendingOffersCount > 0 && (
               <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-black ${
+                className={`shrink-0 px-1.5 py-0.2 rounded-full text-[10px] font-black ${
                   activeSubTab === 'property_offers' ? 'bg-white text-teal-800' : 'bg-teal-700 text-white animate-pulse'
                 }`}
               >
@@ -445,110 +445,110 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
 
         <button
           onClick={() => setActiveSubTab('overview')}
-          className={`flex-1 min-w-[85px] py-2 text-xs font-bold rounded-xl transition text-center cursor-pointer ${
+          className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center leading-tight ${
             activeSubTab === 'overview'
               ? 'bg-white text-slate-900 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Overview
+          <span className="break-words">Overview</span>
         </button>
 
         {!isTenantView && (
           <button
             onClick={() => setActiveSubTab('properties')}
-            className={`flex-1 min-w-[125px] py-2 text-xs font-bold rounded-xl transition text-center cursor-pointer ${
+            className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center leading-tight ${
               activeSubTab === 'properties'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            My Listings ({properties.length})
+            <span className="break-words">My Listings ({properties.length})</span>
           </button>
         )}
 
         {!isTenantView && (
           <button
             onClick={() => setActiveSubTab('applications')}
-            className={`flex-1 min-w-[120px] py-2 text-xs font-bold rounded-xl transition text-center cursor-pointer ${
+            className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center leading-tight ${
               activeSubTab === 'applications'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Applications ({applications.length})
+            <span className="break-words">Applications ({applications.length})</span>
           </button>
         )}
 
         {!isTenantView && (
           <button
             onClick={() => setActiveSubTab('tenants')}
-            className={`flex-1 min-w-[85px] py-2 text-xs font-bold rounded-xl transition text-center cursor-pointer ${
+            className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center leading-tight ${
               activeSubTab === 'tenants'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Tenants ({tenants.length})
+            <span className="break-words">Tenants ({tenants.length})</span>
           </button>
         )}
 
         <button
           onClick={() => setActiveSubTab('rent')}
-          className={`flex-1 min-w-[110px] py-2 text-xs font-bold rounded-xl transition text-center cursor-pointer ${
+          className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center leading-tight ${
             activeSubTab === 'rent'
               ? 'bg-white text-slate-900 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Rent & Receipts
+          <span className="break-words">Rent & Receipts</span>
         </button>
 
         <button
           onClick={() => setActiveSubTab('leases')}
-          className={`flex-1 min-w-[85px] py-2 text-xs font-bold rounded-xl transition text-center cursor-pointer ${
+          className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center leading-tight ${
             activeSubTab === 'leases'
               ? 'bg-white text-slate-900 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Leases
+          <span className="break-words">Leases</span>
         </button>
 
         <button
           onClick={() => setActiveSubTab('maintenance')}
-          className={`flex-1 min-w-[95px] py-2 text-xs font-bold rounded-xl transition text-center cursor-pointer ${
+          className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center leading-tight ${
             activeSubTab === 'maintenance'
               ? 'bg-white text-slate-900 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Repairs ({openMaintenance})
+          <span className="break-words">Repairs ({openMaintenance})</span>
         </button>
 
         {!isTenantView && (
           <button
             onClick={() => setActiveSubTab('property_offers')}
-            className={`flex-1 min-w-[155px] py-2 text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center gap-1 leading-tight ${
               activeSubTab === 'property_offers'
                 ? 'bg-teal-700 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <span>Tenant Demands & Offers</span>
+            <span className="break-words">Tenant Demands & Offers</span>
           </button>
         )}
 
         {(currentUser?.email === 'comfort.designszw@gmail.com' || currentUser?.role === 'admin') && (
           <button
             onClick={() => setActiveSubTab('classified_ads')}
-            className={`flex-1 min-w-[140px] py-2 text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center gap-1.5 ${
+            className={`w-full min-w-0 min-h-[42px] px-1.5 sm:px-3 py-2 text-[11px] sm:text-xs font-bold rounded-xl transition text-center cursor-pointer flex items-center justify-center gap-1 leading-tight ${
               activeSubTab === 'classified_ads'
                 ? 'bg-emerald-700 text-white shadow-xs'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            <span>Classified & Promo Ads</span>
+            <span className="break-words">Classified & Promo Ads</span>
           </button>
         )}
       </div>

@@ -41,7 +41,7 @@ export const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange 
     },
     {
       id: 'landlord' as NavTab,
-      label: role === 'tenant' ? 'My Tenancy' : role === 'agent' ? 'Agent Hub' : 'Landlord Hub',
+      label: role === 'tenant' ? 'My Tenancy' : 'Listings Management',
       icon: Building2,
       badge: null,
     },
@@ -59,7 +59,7 @@ export const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange 
     },
   ];
 
-  // In Guest mode, disable the Landlord hub section so it is not visible to guest browsers (Requirement 3)
+  // In Guest mode, disable the Listings Management section so it is not visible to guest browsers (Requirement 3)
   const tabs = isGuest ? allTabs.filter(tab => tab.id !== 'landlord') : allTabs;
 
   return (
@@ -101,7 +101,7 @@ export const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange 
 
       {/* Mobile Bottom Fixed Navigation Bar */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-lg pb-safe">
-        <div className={`grid ${tabs.length === 4 ? 'grid-cols-4' : 'grid-cols-5'} h-14`}>
+        <div className={`grid ${tabs.length === 4 ? 'grid-cols-4' : 'grid-cols-5'} min-h-14`}>
           {tabs.map(tab => {
             const Icon = tab.icon;
             const isActive = currentTab === tab.id;
@@ -109,7 +109,7 @@ export const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange 
               <button
                 key={tab.id}
                 onClick={() => onTabChange(tab.id)}
-                className={`relative flex flex-col items-center justify-center py-1 transition ${
+                className={`relative min-w-0 flex flex-col items-center justify-center py-1.5 px-0.5 transition ${
                   isActive ? 'text-emerald-700 font-bold' : 'text-slate-400 font-medium hover:text-slate-600'
                 }`}
               >
@@ -127,7 +127,9 @@ export const Navigation: React.FC<NavigationProps> = ({ currentTab, onTabChange 
                     </span>
                   )}
                 </div>
-                <span className="text-[10px] mt-0.5 leading-none">{tab.label}</span>
+                <span className="text-[9.5px] sm:text-[10px] mt-0.5 leading-tight text-center break-words">
+                  {tab.label}
+                </span>
               </button>
             );
           })}
