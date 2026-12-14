@@ -21,6 +21,10 @@ import { doc, setDoc } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import { offlineSyncService } from '../../services/offlineSync';
 import {
+  stripPlaceholderPhotos,
+  getDefaultPlaceholderForPropertyType,
+} from '../../utils/listingImages';
+import {
   X,
   Upload,
   Image as ImageIcon,
@@ -181,8 +185,10 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
   );
   const [customAmenityInput, setCustomAmenityInput] = useState('');
 
-  // Photos
-  const [photos, setPhotos] = useState<string[]>(propertyToEdit?.photos || []);
+  // Photos (automatically ignore placeholder icons like /icon.svg or /universal-image-icon.svg so real uploads replace them)
+  const [photos, setPhotos] = useState<string[]>(() =>
+    stripPlaceholderPhotos(propertyToEdit?.photos)
+  );
   const [compressing, setCompressing] = useState<boolean>(false);
   const [compressStats, setCompressStats] = useState<string>('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -396,7 +402,8 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
     if (!files || files.length === 0) return;
 
     setFormError(null);
-    const remainingSlots = MAX_LISTING_PHOTOS - photos.length;
+    const currentRealPhotos = stripPlaceholderPhotos(photos);
+    const remainingSlots = MAX_LISTING_PHOTOS - currentRealPhotos.length;
     if (remainingSlots <= 0) {
       setFormError(`Maximum ${MAX_LISTING_PHOTOS} images allowed per property listing. Remove one photo to add another.`);
       e.target.value = '';
@@ -425,7 +432,9 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
         newPhotoUrls.push(compressed.dataUrl);
       }
 
-      setPhotos(prev => [...prev, ...newPhotoUrls].slice(0, MAX_LISTING_PHOTOS));
+      setPhotos(prev =>
+        [...stripPlaceholderPhotos(prev), ...newPhotoUrls].slice(0, MAX_LISTING_PHOTOS)
+      );
       const savedPercent = Math.round(
         ((originalTotal - compressedTotal) / (originalTotal || 1)) * 100
       );
@@ -510,12 +519,13 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
       }
     }
 
-    if (photos.length > MAX_LISTING_PHOTOS) {
+    const realPhotos = stripPlaceholderPhotos(photos);
+    if (realPhotos.length > MAX_LISTING_PHOTOS) {
       setFormError(`You can upload a maximum of ${MAX_LISTING_PHOTOS} images per listing.`);
       return;
     }
 
-    const cappedPhotos = photos.slice(0, MAX_LISTING_PHOTOS);
+    const cappedPhotos = realPhotos.slice(0, MAX_LISTING_PHOTOS);
 
     const vehicleDetailsPayload: VehicleDetails | undefined = isVehicle
       ? {
@@ -559,7 +569,10 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
       landSize: isLand ? parsedLandSize : undefined,
       landSizeUnit: isLand ? landSizeUnit : undefined,
       vehicleDetails: vehicleDetailsPayload,
-      photos: cappedPhotos.length > 0 ? cappedPhotos : ['/icon.svg'],
+      photos:
+        cappedPhotos.length > 0
+          ? cappedPhotos
+          : [getDefaultPlaceholderForPropertyType(propertyType)],
       amenities: amenities.slice(0, 30),
       description: description.slice(0, 5000),
       availability,
@@ -1561,12 +1574,26 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
 
             {photos.length === 0 ? (
               <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-3">
-                <div className="w-12 h-12 rounded-lg bg-emerald-700/10 border border-emerald-500/20 p-1 shrink-0 overflow-hidden">
-                  <img src="/icon.svg" alt="Comfort Property Listings Default" className="w-full h-full object-contain" />
+                <div className="w-12 h-12 rounded-lg bg-slate-200/60 border border-slate-300/60 p-1 shrink-0 overflow-hidden">
+                  <img
+                    src={getDefaultPlaceholderForPropertyType(propertyType)}
+                    alt={propertyType === 'Vehicle' ? 'Universal Image Placeholder' : 'Comfort Property Listings Default'}
+                    className="w-full h-full object-contain"
+                  />
                 </div>
                 <div className="text-[11px] text-slate-500 leading-tight">
-                  <span className="font-bold text-slate-800 block">No property photos uploaded</span>
-                  <span>The official 3D <strong>icon.svg</strong> of this app will automatically be used as your default listing image placeholder.</span>
+                  <span className="font-bold text-slate-800 block">
+                    {propertyType === 'Vehicle' ? 'No vehicle photos uploaded' : 'No property photos uploaded'}
+                  </span>
+                  <span>
+                    {propertyType === 'Vehicle'
+                      ? 'A universal image placeholder icon will automatically be used until you attach vehicle photos.'
+                      : (
+                        <>
+                          The official 3D <strong>icon.svg</strong> of this app will automatically be used as your default listing image placeholder.
+                        </>
+                      )}
+                  </span>
                 </div>
               </div>
             ) : (

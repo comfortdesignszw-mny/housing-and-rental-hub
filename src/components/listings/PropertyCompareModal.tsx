@@ -1,6 +1,11 @@
 import React from 'react';
 import { Property } from '../../types';
 import { X, Check, Minus, Bed, Bath, Sun, Droplet, Shield, Wifi, Car, Dog, Armchair } from 'lucide-react';
+import {
+  getPrimaryListingPhoto,
+  isPlaceholderPhoto,
+  getDefaultPlaceholderForPropertyType,
+} from '../../utils/listingImages';
 
 interface PropertyCompareModalProps {
   properties: Property[];
@@ -129,14 +134,20 @@ export const PropertyCompareModal: React.FC<PropertyCompareModalProps> = ({
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
-                  <img
-                    src={p.photos?.[0] || '/icon.svg'}
-                    alt={p.name}
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = '/icon.svg';
-                    }}
-                    className={`w-full h-24 ${(p.photos?.[0] || '/icon.svg') === '/icon.svg' ? 'object-contain p-2 bg-slate-50' : 'object-cover'} rounded-lg mb-2`}
-                  />
+                  {(() => {
+                    const thumbPhoto = getPrimaryListingPhoto(p.photos, p.propertyType);
+                    const defaultFallback = getDefaultPlaceholderForPropertyType(p.propertyType);
+                    return (
+                      <img
+                        src={thumbPhoto}
+                        alt={p.name}
+                        onError={(e) => {
+                          (e.currentTarget as HTMLImageElement).src = defaultFallback;
+                        }}
+                        className={`w-full h-24 ${isPlaceholderPhoto(thumbPhoto) ? 'object-contain p-2 bg-slate-50' : 'object-cover'} rounded-lg mb-2`}
+                      />
+                    );
+                  })()}
                   <h4 className="text-xs font-bold text-slate-900 line-clamp-1">{p.name}</h4>
                   <p className="text-xs text-slate-500">{p.suburb}, {p.city}</p>
                   <p className="text-sm font-extrabold text-emerald-700 mt-1">

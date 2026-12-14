@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="uniBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f1f5f9" />
+      <stop offset="55%" stop-color="#e2e8f0" />
+      <stop offset="100%" stop-color="#cbd5e1" />
+    </linearGradient>
+    <linearGradient id="frameGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#f8fafc" />
+    </linearGradient>
+    <linearGradient id="hillFront" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#475569" />
+      <stop offset="100%" stop-color="#334155" />
+    </linearGradient>
+    <linearGradient id="hillBack" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#94a3b8" />
+      <stop offset="100%" stop-color="#64748b" />
+    </linearGradient>
+    <linearGradient id="sunOrb" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#94a3b8" />
+      <stop offset="100%" stop-color="#475569" />
+    </linearGradient>
+    <filter id="cardShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#0f172a" flood-opacity="0.14" />
+    </filter>
+  </defs>
+
+  <!-- Neutral Universal Rounded Container -->
+  <rect width="512" height="512" rx="96" fill="url(#uniBg)" />
+  <rect x="8" y="8" width="496" height="496" rx="90" fill="none" stroke="#ffffff" stroke-opacity="0.7" stroke-width="4" />
+
+  <!-- Outer Image Frame -->
+  <g filter="url(#cardShadow)">
+    <rect x="86" y="106" width="340" height="300" rx="34" fill="url(#frameGrad)" stroke="#94a3b8" stroke-width="10" />
+    <!-- Inner Viewport -->
+    <clipPath id="imgClip">
+      <rect x="108" y="128" width="296" height="256" rx="20" />
+    </clipPath>
+    <rect x="108" y="128" width="296" height="256" rx="20" fill="#e2e8f0" />
+
+    <g clip-path="url(#imgClip)">
+      <!-- Sky Horizon Glow -->
+      <rect x="108" y="128" width="296" height="256" fill="#f1f5f9" />
+      <!-- Sun / Aperture Circle -->
+      <circle cx="182" cy="202" r="28" fill="url(#sunOrb)" />
+      <!-- Back Mountain Peak -->
+      <path d="M 108 384 L 222 252 C 230 243 244 243 252 252 L 368 384 Z" fill="url(#hillBack)" />
+      <!-- Front Mountain Peak -->
+      <path d="M 218 384 L 314 272 C 322 263 336 263 344 272 L 424 384 Z" fill="url(#hillFront)" />
+    </g>
+  </g>
+</svg>

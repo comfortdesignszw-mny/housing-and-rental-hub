@@ -43,6 +43,11 @@ import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { notificationService } from '../../services/notificationService';
 import { offlineSyncService } from '../../services/offlineSync';
+import {
+  getDisplayListingPhotos,
+  isPlaceholderPhoto,
+  getDefaultPlaceholderForPropertyType,
+} from '../../utils/listingImages';
 
 interface PropertyDetailsProps {
   property: Property;
@@ -422,9 +427,10 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
         <div className="overflow-y-auto flex-1 p-4 sm:p-6 space-y-6">
           {/* Photos Gallery (Tap image to open zoomable lightbox) */}
           {(() => {
-            const safePhotos = property.photos && property.photos.length > 0 ? property.photos : ['/icon.svg'];
-            const currentPhoto = safePhotos[activePhotoIdx] || safePhotos[0] || '/icon.svg';
-            const isPlaceholder = currentPhoto === '/icon.svg';
+            const defaultFallback = getDefaultPlaceholderForPropertyType(property.propertyType);
+            const safePhotos = getDisplayListingPhotos(property.photos, property.propertyType);
+            const currentPhoto = safePhotos[activePhotoIdx] || safePhotos[0] || defaultFallback;
+            const isPlaceholder = isPlaceholderPhoto(currentPhoto);
             return (
               <div className="space-y-2">
                 <div
@@ -438,7 +444,7 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
                     src={currentPhoto}
                     alt={property.name}
                     onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = '/icon.svg';
+                      (e.currentTarget as HTMLImageElement).src = defaultFallback;
                     }}
                     className={`w-full h-full transition-transform duration-300 group-hover:scale-102 ${isPlaceholder ? 'object-contain p-8 max-h-72' : 'object-cover'}`}
                   />
@@ -477,9 +483,9 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
                           src={url}
                           alt=""
                           onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).src = '/icon.svg';
+                            (e.currentTarget as HTMLImageElement).src = defaultFallback;
                           }}
-                          className={`w-full h-full ${url === '/icon.svg' ? 'object-contain p-1' : 'object-cover'}`}
+                          className={`w-full h-full ${isPlaceholderPhoto(url) ? 'object-contain p-1' : 'object-cover'}`}
                         />
                       </button>
                     ))}
@@ -1246,8 +1252,9 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
 
       {/* Interactive Zoomable Photo Lightbox (Pinch-Zoom + Click-to-Zoom 2x) */}
       {isLightboxOpen && (() => {
-        const safePhotos = property.photos && property.photos.length > 0 ? property.photos : ['/icon.svg'];
-        const currentPhoto = safePhotos[activePhotoIdx] || safePhotos[0] || '/icon.svg';
+        const defaultFallback = getDefaultPlaceholderForPropertyType(property.propertyType);
+        const safePhotos = getDisplayListingPhotos(property.photos, property.propertyType);
+        const currentPhoto = safePhotos[activePhotoIdx] || safePhotos[0] || defaultFallback;
         return (
           <div
             className="fixed inset-0 z-[80] bg-black/95 flex flex-col justify-between p-3 sm:p-6"
@@ -1288,7 +1295,7 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
                 alt={property.name}
                 onClick={() => setLightboxZoomed(z => !z)}
                 onError={e => {
-                  (e.currentTarget as HTMLImageElement).src = '/icon.svg';
+                  (e.currentTarget as HTMLImageElement).src = defaultFallback;
                 }}
                 className={`max-h-[82vh] max-w-full rounded-xl transition-transform duration-200 select-none ${
                   lightboxZoomed ? 'scale-150 sm:scale-200 cursor-zoom-out' : 'object-contain cursor-zoom-in'

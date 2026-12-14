@@ -30,6 +30,11 @@ import { NotificationItem } from '../../types';
 import { doc, setDoc } from 'firebase/firestore';
 import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { notificationService } from '../../services/notificationService';
+import {
+  getPrimaryListingPhoto,
+  isPlaceholderPhoto,
+  getDefaultPlaceholderForPropertyType,
+} from '../../utils/listingImages';
 
 interface PropertyCardProps {
   property: Property;
@@ -128,10 +133,9 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
     a.toLowerCase().includes('wifi')
   );
 
-  const mainPhoto =
-    property.photos && property.photos.length > 0 && property.photos[0]
-      ? property.photos[0]
-      : '/icon.svg';
+  const defaultPlaceholder = getDefaultPlaceholderForPropertyType(property.propertyType);
+  const mainPhoto = getPrimaryListingPhoto(property.photos, property.propertyType);
+  const isPlaceholder = isPlaceholderPhoto(mainPhoto);
 
   const getOccupiedCountdown = () => {
     if (property.availability !== 'Occupied') return null;
@@ -168,10 +172,10 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
           loading="lazy"
           onLoad={() => setImgLoaded(true)}
           onError={(e) => {
-            (e.currentTarget as HTMLImageElement).src = '/icon.svg';
+            (e.currentTarget as HTMLImageElement).src = defaultPlaceholder;
             setImgLoaded(true);
           }}
-          className={`w-full h-full ${mainPhoto === '/icon.svg' ? 'object-contain p-4 bg-slate-50' : 'object-cover'} group-hover:scale-103 transition-transform duration-300 ${
+          className={`w-full h-full ${isPlaceholder ? 'object-contain p-4 bg-slate-50' : 'object-cover'} group-hover:scale-103 transition-transform duration-300 ${
             imgLoaded ? 'opacity-100' : 'opacity-0'
           }`}
         />

@@ -15,6 +15,11 @@ import { PropertyDetails } from '../listings/PropertyDetails';
 import { TenantOffersSection } from '../tenants/TenantOffersSection';
 import { ClassifiedAdsManager } from '../admin/ClassifiedAdsManager';
 import {
+  getPrimaryListingPhoto,
+  isPlaceholderPhoto,
+  getDefaultPlaceholderForPropertyType,
+} from '../../utils/listingImages';
+import {
   Building2,
   Users,
   DollarSign,
@@ -655,19 +660,22 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {properties.slice(0, 4).map(p => (
+              {properties.slice(0, 4).map(p => {
+                const thumbPhoto = getPrimaryListingPhoto(p.photos, p.propertyType);
+                const defaultFallback = getDefaultPlaceholderForPropertyType(p.propertyType);
+                return (
                 <div
                   key={p.id}
                   onClick={() => setPreviewingProperty(p)}
                   className="flex items-center gap-3 p-3 bg-slate-50 hover:bg-slate-100 rounded-xl border border-slate-200 transition cursor-pointer"
                 >
                   <img
-                    src={p.photos?.[0] || '/icon.svg'}
+                    src={thumbPhoto}
                     alt={p.name}
                     onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = '/icon.svg';
+                      (e.currentTarget as HTMLImageElement).src = defaultFallback;
                     }}
-                    className={`w-14 h-14 rounded-lg ${(p.photos?.[0] || '/icon.svg') === '/icon.svg' ? 'object-contain p-1.5 bg-white border border-slate-200' : 'object-cover'}`}
+                    className={`w-14 h-14 rounded-lg ${isPlaceholderPhoto(thumbPhoto) ? 'object-contain p-1.5 bg-white border border-slate-200' : 'object-cover'}`}
                   />
                   <div className="flex-1 min-w-0">
                     <h4 className="font-bold text-slate-900 text-xs truncate">
@@ -689,7 +697,8 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -776,6 +785,8 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
               {properties.map(property => {
                 const isOccupied = property.availability === 'Occupied';
                 const takenInfo = getTakenStatus(property);
+                const thumbPhoto = getPrimaryListingPhoto(property.photos, property.propertyType);
+                const defaultFallback = getDefaultPlaceholderForPropertyType(property.propertyType);
 
                 return (
                   <div
@@ -784,13 +795,13 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                   >
                     <div className="flex items-start sm:items-center gap-3.5 flex-1 min-w-0">
                       <img
-                        src={property.photos?.[0] || '/icon.svg'}
+                        src={thumbPhoto}
                         alt={property.name}
                         onClick={() => setPreviewingProperty(property)}
                         onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src = '/icon.svg';
+                          (e.currentTarget as HTMLImageElement).src = defaultFallback;
                         }}
-                        className={`w-20 h-20 rounded-xl ${(property.photos?.[0] || '/icon.svg') === '/icon.svg' ? 'object-contain p-2 bg-slate-50 border border-slate-200' : 'object-cover'} shrink-0 cursor-pointer hover:opacity-90 transition`}
+                        className={`w-20 h-20 rounded-xl ${isPlaceholderPhoto(thumbPhoto) ? 'object-contain p-2 bg-slate-50 border border-slate-200' : 'object-cover'} shrink-0 cursor-pointer hover:opacity-90 transition`}
                         title="Click to view details"
                       />
 
