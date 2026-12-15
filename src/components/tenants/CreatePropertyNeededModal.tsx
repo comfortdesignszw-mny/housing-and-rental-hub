@@ -4,6 +4,7 @@ import { db } from '../../db/db';
 import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import { offlineSyncService } from '../../services/offlineSync';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import { PropertyNeeded } from '../../types';
 import {
   X,
@@ -199,11 +200,15 @@ export const CreatePropertyNeededModal: React.FC<CreatePropertyNeededModalProps>
       // Save to IndexedDB
       await db.propertiesNeeded.put(cleanData);
 
-      // Save public spec to Firestore + isolated private contact record
-      if (auth.currentUser) {
+      // Save public spec to Firestore + isolated private contact record immediately when online
+      if (auth.currentUser && navigator.onLine) {
         try {
-          await setDoc(doc(firestoreDb, 'propertiesNeeded', requestId), cleanData);
-          await setDoc(doc(firestoreDb, 'propertyNeededContacts', requestId), contactPayload);
+          await firebaseSyncService.trackCloudSync(async () => {
+            await Promise.all([
+              setDoc(doc(firestoreDb, 'propertiesNeeded', requestId), cleanData),
+              setDoc(doc(firestoreDb, 'propertyNeededContacts', requestId), contactPayload),
+            ]);
+          });
         } catch (cloudErr) {
           console.warn('Could not post property needed request online, enqueued:', cloudErr);
           await offlineSyncService.enqueueAction('create_property_needed', cleanData);

@@ -6,6 +6,7 @@ import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase
 import { doc, updateDoc, deleteDoc, setDoc } from 'firebase/firestore';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineSyncService } from '../../services/offlineSync';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import {
   Building2,
   DollarSign,
@@ -93,7 +94,18 @@ export const TenantOffersSection: React.FC<TenantOffersSectionProps> = ({
   const handleUpdateOfferStatus = async (offer: PropertyOffer, newStatus: 'accepted' | 'declined') => {
     try {
       await db.propertyOffers.update(offer.id, { status: newStatus });
-      await updateDoc(doc(firestoreDb, 'propertyOffers', offer.id), { status: newStatus });
+      const updatedOfferPayload = sanitizeForFirestore({ ...offer, status: newStatus });
+      if (auth.currentUser && navigator.onLine) {
+        try {
+          await firebaseSyncService.trackCloudSync(() =>
+            updateDoc(doc(firestoreDb, 'propertyOffers', offer.id), { status: newStatus })
+          );
+        } catch {
+          await offlineSyncService.enqueueAction('make_property_offer', updatedOfferPayload);
+        }
+      } else {
+        await offlineSyncService.enqueueAction('make_property_offer', updatedOfferPayload);
+      }
 
       const now = Date.now();
       const notifId = `notif_offer_reply_${offer.id}_${newStatus}`;
@@ -113,7 +125,9 @@ export const TenantOffersSection: React.FC<TenantOffersSectionProps> = ({
       const cleanNotif = sanitizeForFirestore(ownerNotification);
       if (auth.currentUser && navigator.onLine) {
         try {
-          await setDoc(doc(firestoreDb, 'notifications', notifId), cleanNotif);
+          await firebaseSyncService.trackCloudSync(() =>
+            setDoc(doc(firestoreDb, 'notifications', notifId), cleanNotif)
+          );
         } catch {
           await offlineSyncService.enqueueAction('send_notification', cleanNotif);
         }
@@ -134,7 +148,17 @@ export const TenantOffersSection: React.FC<TenantOffersSectionProps> = ({
   const handleDeleteRequest = async (req: PropertyNeeded) => {
     try {
       await db.propertiesNeeded.delete(req.id);
-      await deleteDoc(doc(firestoreDb, 'propertiesNeeded', req.id));
+      if (auth.currentUser && navigator.onLine) {
+        try {
+          await firebaseSyncService.trackCloudSync(() =>
+            deleteDoc(doc(firestoreDb, 'propertiesNeeded', req.id))
+          );
+        } catch {
+          await offlineSyncService.enqueueAction('delete_property_needed', { id: req.id, tenantId: req.tenantId });
+        }
+      } else {
+        await offlineSyncService.enqueueAction('delete_property_needed', { id: req.id, tenantId: req.tenantId });
+      }
       setConfirmDeleteRequestId(null);
       showNotice('Property Needed request removed.');
     } catch (e) {
@@ -147,17 +171,36 @@ export const TenantOffersSection: React.FC<TenantOffersSectionProps> = ({
     const nextStatus = isNowFound ? 'found' : 'active';
     const updatedFoundAt = isNowFound ? Date.now() : undefined;
     const now = Date.now();
+    const updates = {
+      status: nextStatus,
+      foundAt: updatedFoundAt || null,
+      updatedAt: now,
+    };
     try {
       await db.propertiesNeeded.update(req.id, {
         status: nextStatus as any,
         foundAt: updatedFoundAt,
         updatedAt: now,
       });
-      await updateDoc(doc(firestoreDb, 'propertiesNeeded', req.id), {
-        status: nextStatus,
-        foundAt: updatedFoundAt || null,
-        updatedAt: now,
-      });
+      if (auth.currentUser && navigator.onLine) {
+        try {
+          await firebaseSyncService.trackCloudSync(() =>
+            updateDoc(doc(firestoreDb, 'propertiesNeeded', req.id), updates)
+          );
+        } catch {
+          await offlineSyncService.enqueueAction('update_property_needed', {
+            id: req.id,
+            tenantId: req.tenantId,
+            ...updates,
+          });
+        }
+      } else {
+        await offlineSyncService.enqueueAction('update_property_needed', {
+          id: req.id,
+          tenantId: req.tenantId,
+          ...updates,
+        });
+      }
       showNotice(
         isNowFound
           ? 'Request marked as Found! Listing displays badge and will automatically disappear after 24 hours.'

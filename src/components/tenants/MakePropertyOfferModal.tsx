@@ -6,6 +6,7 @@ import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase
 import { doc, setDoc, updateDoc, increment, getDoc } from 'firebase/firestore';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineSyncService } from '../../services/offlineSync';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import { notificationService } from '../../services/notificationService';
 import {
   X,
@@ -175,9 +176,11 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
       await db.propertyOffers.put(cleanOffer);
 
       // 2. Persist offer to Firestore
-      if (auth.currentUser) {
+      if (auth.currentUser && navigator.onLine) {
         try {
-          await setDoc(doc(firestoreDb, 'propertyOffers', offerId), cleanOffer);
+          await firebaseSyncService.trackCloudSync(async () => {
+            await setDoc(doc(firestoreDb, 'propertyOffers', offerId), cleanOffer);
+          });
         } catch (cloudErr) {
           console.warn('Could not post property offer to Firestore online, enqueued:', cloudErr);
           await offlineSyncService.enqueueAction('make_property_offer', cleanOffer);
@@ -191,7 +194,7 @@ export const MakePropertyOfferModal: React.FC<MakePropertyOfferModalProps> = ({
         await db.propertiesNeeded.update(propertyNeeded.id, {
           offersCount: (propertyNeeded.offersCount || 0) + 1,
         });
-        if (auth.currentUser) {
+        if (auth.currentUser && navigator.onLine) {
           await updateDoc(doc(firestoreDb, 'propertiesNeeded', propertyNeeded.id), {
             offersCount: increment(1),
             updatedAt: Date.now(),

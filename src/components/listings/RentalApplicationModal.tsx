@@ -4,6 +4,7 @@ import { db } from '../../db/db';
 import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { offlineSyncService } from '../../services/offlineSync';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import { useAuth } from '../../context/AuthContext';
 import { notificationService } from '../../services/notificationService';
 import { X, CheckCircle2, MessageCircle, Lock } from 'lucide-react';
@@ -204,10 +205,16 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
     await db.applications.put(cleanApplication);
 
     // 2. Persist application to Firestore applications collection or queue
-    try {
-      await setDoc(doc(firestoreDb, 'applications', newApplication.id), cleanApplication);
-    } catch (err) {
-      console.warn('Could not post application to Firestore online, enqueued:', err);
+    if (auth.currentUser && navigator.onLine) {
+      try {
+        await firebaseSyncService.trackCloudSync(async () => {
+          await setDoc(doc(firestoreDb, 'applications', newApplication.id), cleanApplication);
+        });
+      } catch (err) {
+        console.warn('Could not post application to Firestore online, enqueued:', err);
+        await offlineSyncService.enqueueAction('submit_application', cleanApplication);
+      }
+    } else {
       await offlineSyncService.enqueueAction('submit_application', cleanApplication);
     }
 
@@ -240,7 +247,9 @@ export const RentalApplicationModal: React.FC<RentalApplicationModalProps> = ({
     // Persist in-app notification to Firestore so the recipient's device receives push alert, sound & badge counter
     if (auth.currentUser && navigator.onLine) {
       try {
-        await setDoc(doc(firestoreDb, 'notifications', notifId), cleanNotif);
+        await firebaseSyncService.trackCloudSync(async () => {
+          await setDoc(doc(firestoreDb, 'notifications', notifId), cleanNotif);
+        });
       } catch (notifErr) {
         console.warn('Could not post notification to Firestore online, enqueued:', notifErr);
         await offlineSyncService.enqueueAction('send_notification', cleanNotif);

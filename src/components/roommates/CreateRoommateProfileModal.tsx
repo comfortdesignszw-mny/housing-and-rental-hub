@@ -7,6 +7,7 @@ import { useAuth } from '../../context/AuthContext';
 import { X, Sparkles, Camera, Upload, Trash2, CheckCircle2 } from 'lucide-react';
 import { getSuburbsByCity } from '../../data/zimbabweLocations';
 import { compressImage } from '../../services/imageCompression';
+import { firebaseSyncService } from '../../services/firebaseSync';
 
 interface CreateRoommateProfileModalProps {
   existingProfile?: RoommateProfile | null;
@@ -152,10 +153,12 @@ export const CreateRoommateProfileModal: React.FC<CreateRoommateProfileModalProp
     });
 
     await db.roommateProfiles.put(cleanProfileData);
-    if (auth.currentUser) {
+    if (auth.currentUser && navigator.onLine) {
       try {
-        await setDoc(doc(firestoreDb, 'roommateProfiles', cleanProfileData.id), cleanProfileData);
-        await setDoc(doc(firestoreDb, 'roommateContacts', cleanProfileData.id), contactPayload);
+        await firebaseSyncService.trackCloudSync(async () => {
+          await setDoc(doc(firestoreDb, 'roommateProfiles', cleanProfileData.id), cleanProfileData);
+          await setDoc(doc(firestoreDb, 'roommateContacts', cleanProfileData.id), contactPayload);
+        });
       } catch (err) {
         console.warn('Could not post roommate profile to Firestore online:', err);
       }

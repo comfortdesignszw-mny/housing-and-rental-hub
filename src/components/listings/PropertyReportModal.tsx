@@ -5,6 +5,7 @@ import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase
 import { doc, setDoc } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import { offlineSyncService } from '../../services/offlineSync';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import { X, Flag, ShieldAlert, CheckCircle2, AlertCircle } from 'lucide-react';
 
 interface PropertyReportModalProps {
@@ -103,10 +104,16 @@ export const PropertyReportModal: React.FC<PropertyReportModalProps> = ({
       const cleanReport = sanitizeForFirestore(report);
       await db.reports.put(cleanReport);
 
-      try {
-        await setDoc(doc(firestoreDb, 'reports', reportId), cleanReport);
-      } catch (cloudErr) {
-        console.warn('Could not upload report immediately, queued for sync:', cloudErr);
+      if (navigator.onLine) {
+        try {
+          await firebaseSyncService.trackCloudSync(async () => {
+            await setDoc(doc(firestoreDb, 'reports', reportId), cleanReport);
+          });
+        } catch (cloudErr) {
+          console.warn('Could not upload report immediately, queued for sync:', cloudErr);
+          await offlineSyncService.enqueueAction('submit_report', cleanReport);
+        }
+      } else {
         await offlineSyncService.enqueueAction('submit_report', cleanReport);
       }
 

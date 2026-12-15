@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Property,
   PropertyType,
@@ -20,6 +20,7 @@ import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase
 import { doc, setDoc } from 'firebase/firestore';
 import { useAuth } from '../../context/AuthContext';
 import { offlineSyncService } from '../../services/offlineSync';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import {
   stripPlaceholderPhotos,
   getDefaultPlaceholderForPropertyType,
@@ -27,33 +28,50 @@ import {
 import {
   X,
   Upload,
-  Image as ImageIcon,
   CheckCircle2,
   AlertCircle,
   Home,
   Tag,
-  Briefcase,
-  DollarSign,
   ShieldAlert,
   Plus,
   Sparkles,
   Car,
   Maximize2,
   Gauge,
+  RefreshCw,
+  Trash2,
+  Star,
+  ArrowLeft,
+  ArrowRight,
+  Briefcase,
 } from 'lucide-react';
 
 interface CreateListingModalProps {
   propertyToEdit?: Property | null;
+  initialFocusPhotos?: boolean;
   onClose: () => void;
   onCreated: (property: Property) => void;
 }
 
 export const CreateListingModal: React.FC<CreateListingModalProps> = ({
   propertyToEdit,
+  initialFocusPhotos = false,
   onClose,
   onCreated,
 }) => {
   const { currentUser, isGuest } = useAuth();
+  const photosSectionRef = useRef<HTMLDivElement>(null);
+  const replaceFileInputRef = useRef<HTMLInputElement>(null);
+  const replacePhotoIndexRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (initialFocusPhotos && photosSectionRef.current) {
+      const timer = setTimeout(() => {
+        photosSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [initialFocusPhotos]);
 
   const isEdit = !!propertyToEdit;
 
@@ -449,6 +467,58 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
     }
   };
 
+  const handleStartReplacePhoto = (idx: number) => {
+    replacePhotoIndexRef.current = idx;
+    replaceFileInputRef.current?.click();
+  };
+
+  const handleReplaceFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const targetIdx = replacePhotoIndexRef.current;
+    e.target.value = '';
+    replacePhotoIndexRef.current = null;
+    if (!file || targetIdx === null) return;
+
+    setFormError(null);
+    setCompressing(true);
+    try {
+      const compressed = await compressImage(file, 1000, 750, 0.75);
+      setPhotos(prev => prev.map((img, i) => (i === targetIdx ? compressed.dataUrl : img)));
+      const savedPercent = Math.round(
+        ((file.size - compressed.compressedSizeBytes) / (file.size || 1)) * 100
+      );
+      setCompressStats(
+        `Replaced photo #${targetIdx + 1} (compressed ${savedPercent}% on-device for fast sync)`
+      );
+    } catch (err) {
+      console.error('Image replacement compression failed', err);
+      setFormError('Could not process replacement image. Please choose another photo.');
+    } finally {
+      setCompressing(false);
+    }
+  };
+
+  const handleSwapPhotos = (idxA: number, idxB: number) => {
+    if (idxA === idxB || idxA < 0 || idxB < 0 || idxA >= photos.length || idxB >= photos.length) return;
+    setPhotos(prev => {
+      const next = [...prev];
+      const temp = next[idxA];
+      next[idxA] = next[idxB];
+      next[idxB] = temp;
+      return next;
+    });
+    if (idxA === 0 || idxB === 0) {
+      setCompressStats('Updated Listing Preview cover photo. Save listing to sync changes.');
+    } else {
+      setCompressStats('Swapped photo order. Save listing to sync changes.');
+    }
+  };
+
+  const handleRemovePhoto = (idx: number) => {
+    setPhotos(prev => prev.filter((_, i) => i !== idx));
+    setCompressStats('Photo removed. Upload a replacement or save listing to update.');
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
@@ -601,20 +671,36 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
 
     if (propertyToEdit) {
       await db.properties.put(cleanPropertyData);
-      try {
-        await setDoc(doc(firestoreDb, 'properties', propertyId), cleanPropertyData);
-        await setDoc(doc(firestoreDb, 'propertyContacts', propertyId), contactPayload);
-      } catch (err) {
-        console.warn('Could not update Firestore listing online, queued:', err);
+      if (navigator.onLine) {
+        try {
+          await firebaseSyncService.trackCloudSync(async () => {
+            await Promise.all([
+              setDoc(doc(firestoreDb, 'properties', propertyId), cleanPropertyData),
+              setDoc(doc(firestoreDb, 'propertyContacts', propertyId), contactPayload),
+            ]);
+          });
+        } catch (err) {
+          console.warn('Could not update Firestore listing online, queued:', err);
+          await offlineSyncService.enqueueAction('update_listing', cleanPropertyData);
+        }
+      } else {
         await offlineSyncService.enqueueAction('update_listing', cleanPropertyData);
       }
     } else {
       await db.properties.put(cleanPropertyData);
-      try {
-        await setDoc(doc(firestoreDb, 'properties', propertyId), cleanPropertyData);
-        await setDoc(doc(firestoreDb, 'propertyContacts', propertyId), contactPayload);
-      } catch (err) {
-        console.warn('Could not post Firestore listing online, queued:', err);
+      if (navigator.onLine) {
+        try {
+          await firebaseSyncService.trackCloudSync(async () => {
+            await Promise.all([
+              setDoc(doc(firestoreDb, 'properties', propertyId), cleanPropertyData),
+              setDoc(doc(firestoreDb, 'propertyContacts', propertyId), contactPayload),
+            ]);
+          });
+        } catch (err) {
+          console.warn('Could not post Firestore listing online, queued:', err);
+          await offlineSyncService.enqueueAction('create_listing', cleanPropertyData);
+        }
+      } else {
         await offlineSyncService.enqueueAction('create_listing', cleanPropertyData);
       }
     }
@@ -1535,11 +1621,27 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
             )}
           </div>
 
-          {/* Photos Upload with On-device compression (Maximum 3 images per listing) */}
-          <div className="space-y-2">
-            <label className="block font-bold text-slate-800">
-              Property Photos ({photos.length} / {MAX_LISTING_PHOTOS} max)
-            </label>
+          {/* Photos Upload, Replace, Remove & Preview Swap (Maximum 3 images per listing) */}
+          <div ref={photosSectionRef} className="space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block font-bold text-slate-800">
+                Property Photos ({photos.length} / {MAX_LISTING_PHOTOS} max)
+              </label>
+              {photos.length > 1 && (
+                <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                  Swap photos or click &ldquo;Preview&rdquo; to set cover image
+                </span>
+              )}
+            </div>
+
+            <input
+              ref={replaceFileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleReplaceFileChange}
+              className="hidden"
+            />
+
             <div className="flex items-center gap-3">
               <label
                 className={`px-4 py-2 rounded-xl border font-bold transition flex items-center gap-2 ${
@@ -1597,22 +1699,99 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2 pt-1">
-                {photos.map((p, idx) => (
-                  <div
-                    key={idx}
-                    className="relative aspect-square rounded-xl overflow-hidden border border-slate-200 group"
-                  >
-                    <img src={p} alt="Listing" className="w-full h-full object-cover" />
-                    <button
-                      type="button"
-                      onClick={() => setPhotos(photos.filter((_, i) => i !== idx))}
-                      className="absolute top-1 right-1 bg-black/70 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition"
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                {photos.map((p, idx) => {
+                  const isPreviewCover = idx === 0;
+                  return (
+                    <div
+                      key={`${idx}_${p.slice(0, 24)}`}
+                      className={`rounded-xl overflow-hidden border bg-white shadow-2xs flex flex-col ${
+                        isPreviewCover ? 'border-emerald-500 ring-2 ring-emerald-500/20' : 'border-slate-200'
+                      }`}
                     >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                ))}
+                      <div className="relative aspect-[16/10] bg-slate-100 overflow-hidden">
+                        <img src={p} alt={`Listing photo ${idx + 1}`} className="w-full h-full object-cover" />
+                        <span
+                          className={`absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold shadow-xs flex items-center gap-1 ${
+                            isPreviewCover
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-900/75 text-white'
+                          }`}
+                        >
+                          {isPreviewCover && <Star className="w-2.5 h-2.5 fill-white" />}
+                          <span>{isPreviewCover ? 'Listing Preview' : `Photo #${idx + 1}`}</span>
+                        </span>
+                      </div>
+
+                      {/* Visible Photo Controls: Swap / Set Preview / Replace / Remove */}
+                      <div className="p-2 bg-slate-50 border-t border-slate-100 space-y-1.5">
+                        {photos.length > 1 && (
+                          <div className="flex items-center justify-between gap-1">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => handleSwapPhotos(idx, idx - 1)}
+                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                              title="Swap with previous photo"
+                            >
+                              <ArrowLeft className="w-3 h-3" />
+                            </button>
+
+                            {!isPreviewCover ? (
+                              <button
+                                type="button"
+                                onClick={() => handleSwapPhotos(idx, 0)}
+                                className="flex-1 px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer"
+                                title="Swap with photo #1 to show in listings preview"
+                              >
+                                <Star className="w-3 h-3 text-emerald-600" />
+                                <span>Set Preview</span>
+                              </button>
+                            ) : (
+                              <span className="flex-1 text-center text-[10px] font-bold text-emerald-700">
+                                Cover Photo
+                              </span>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={idx === photos.length - 1}
+                              onClick={() => handleSwapPhotos(idx, idx + 1)}
+                              className="p-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 disabled:opacity-35 disabled:cursor-not-allowed cursor-pointer"
+                              title="Swap with next photo"
+                            >
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            disabled={compressing}
+                            onClick={() => handleStartReplacePhoto(idx)}
+                            className="px-2 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                            title="Replace this photo with a different image"
+                          >
+                            <RefreshCw className="w-3 h-3 text-emerald-700" />
+                            <span>Replace</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={compressing}
+                            onClick={() => handleRemovePhoto(idx)}
+                            className="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                            title="Remove this photo from listing"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Remove</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </div>

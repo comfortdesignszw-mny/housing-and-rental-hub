@@ -31,6 +31,7 @@ import { ZIMBABWE_PROVINCES, getAllCitiesAndTowns } from '../../data/zimbabweLoc
 import { PromotionalCarousel } from '../common/PromotionalCarousel';
 import { ClassifiedAdsSection } from './ClassifiedAdsSection';
 import { firebaseSyncService } from '../../services/firebaseSync';
+import { useCloudSyncStatus } from '../../hooks/useCloudSyncStatus';
 
 interface PropertyListProps {
   onOpenCreateListing: () => void;
@@ -94,12 +95,16 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  const syncStatus = useCloudSyncStatus();
+
   React.useEffect(() => {
-    firebaseSyncService.refreshPublicCatalog();
+    firebaseSyncService.refreshPublicCatalog(false);
   }, []);
 
-  // Live queries from local reactive IndexedDB
-  const allProperties = useLiveQuery(() => db.properties.toArray(), []) || [];
+  // Live queries from local reactive IndexedDB (keep undefined distinct on first tick to prevent empty flash)
+  const allPropertiesRaw = useLiveQuery(() => db.properties.toArray(), []);
+  const allProperties = allPropertiesRaw || [];
+  const isInitialLoading = allPropertiesRaw === undefined || (allProperties.length === 0 && !syncStatus.initialHydrationDone && syncStatus.isOnline);
   const allPropertiesNeeded = useLiveQuery(() => db.propertiesNeeded.toArray(), []) || [];
   const allActiveAds =
     useLiveQuery(
@@ -702,12 +707,25 @@ export const PropertyList: React.FC<PropertyListProps> = ({
       {/* MODE 1: PROPERTIES AVAILABLE GRID */}
       {mainListingMode === 'available' && (
         <>
-          {allProperties.length === 0 ? (
+          {isInitialLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {[0, 1, 2].map(idx => (
+                <div key={idx} className="bg-white rounded-2xl border border-slate-200 overflow-hidden animate-pulse">
+                  <div className="aspect-[16/10] bg-slate-200" />
+                  <div className="p-3.5 space-y-2.5">
+                    <div className="h-4 bg-slate-200 rounded w-3/4" />
+                    <div className="h-3 bg-slate-100 rounded w-1/2" />
+                    <div className="h-3 bg-slate-100 rounded w-2/3" />
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : allProperties.length === 0 ? (
             <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center space-y-3 shadow-2xs">
               <Building className="w-12 h-12 text-emerald-600/60 mx-auto" />
-              <h3 className="font-extrabold text-slate-900 text-sm">Clean Database Ready for Industry Data</h3>
+              <h3 className="font-extrabold text-slate-900 text-sm">No Property Listings Available Yet</h3>
               <p className="text-xs text-slate-500 max-w-md mx-auto">
-                All sample data has been cleared. Real landlords, agents, and property managers can add verified property listings to the persistent cloud database.
+                Real landlords, agents, and property managers can add verified property listings to the persistent cloud database.
               </p>
               {(role === 'landlord' || role === 'property_manager' || role === 'admin') ? (
                 <button

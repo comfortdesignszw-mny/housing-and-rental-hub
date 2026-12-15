@@ -3,7 +3,7 @@ import { Property, Tenant, RentPayment, RentalApplication, NotificationItem } fr
 import { useAuth } from '../../context/AuthContext';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
-import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
+import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { doc, updateDoc, setDoc, deleteDoc, deleteField } from 'firebase/firestore';
 import { offlineSyncService } from '../../services/offlineSync';
 import { firebaseSyncService } from '../../services/firebaseSync';
@@ -18,6 +18,7 @@ import { ClassifiedAdsManager } from '../admin/ClassifiedAdsManager';
 import {
   getPrimaryListingPhoto,
   isPlaceholderPhoto,
+  stripPlaceholderPhotos,
   getDefaultPlaceholderForPropertyType,
 } from '../../utils/listingImages';
 import {
@@ -44,6 +45,7 @@ import {
   Mail,
   UserCheck,
   CheckCircle,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 interface LandlordDashboardProps {
@@ -91,10 +93,11 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
   }, [initialSubTab, role]);
 
   React.useEffect(() => {
-    firebaseSyncService.refreshPublicCatalog();
+    firebaseSyncService.refreshPublicCatalog(false);
   }, []);
 
   const [editingProperty, setEditingProperty] = useState<Property | null>(null);
+  const [editingFocusPhotos, setEditingFocusPhotos] = useState(false);
   const [previewingProperty, setPreviewingProperty] = useState<Property | null>(null);
   const [propertyToDelete, setPropertyToDelete] = useState<{ id: string; name: string } | null>(null);
   const [dashboardNotice, setDashboardNotice] = useState<string | null>(null);
@@ -232,14 +235,20 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
 
       await db.properties.update(property.id, updates);
 
-      try {
-        await updateDoc(doc(firestoreDb, 'properties', property.id), {
-          ...sanitizeForFirestore(updates),
-          landlordPhone: deleteField(),
-          landlordEmail: deleteField(),
-        });
-      } catch (err) {
-        console.warn('Could not sync availability update online, enqueued:', err);
+      if (navigator.onLine) {
+        try {
+          await firebaseSyncService.trackCloudSync(async () => {
+            await updateDoc(doc(firestoreDb, 'properties', property.id), {
+              ...sanitizeForFirestore(updates),
+              landlordPhone: deleteField(),
+              landlordEmail: deleteField(),
+            });
+          });
+        } catch (err) {
+          console.warn('Could not sync availability update online, enqueued:', err);
+          await offlineSyncService.enqueueAction('update_listing', { id: property.id, ...updates });
+        }
+      } else {
         await offlineSyncService.enqueueAction('update_listing', { id: property.id, ...updates });
       }
 
@@ -253,14 +262,20 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
 
       await db.properties.update(property.id, updates);
 
-      try {
-        await updateDoc(doc(firestoreDb, 'properties', property.id), {
-          ...sanitizeForFirestore(updates),
-          landlordPhone: deleteField(),
-          landlordEmail: deleteField(),
-        });
-      } catch (err) {
-        console.warn('Could not sync availability update online, enqueued:', err);
+      if (navigator.onLine) {
+        try {
+          await firebaseSyncService.trackCloudSync(async () => {
+            await updateDoc(doc(firestoreDb, 'properties', property.id), {
+              ...sanitizeForFirestore(updates),
+              landlordPhone: deleteField(),
+              landlordEmail: deleteField(),
+            });
+          });
+        } catch (err) {
+          console.warn('Could not sync availability update online, enqueued:', err);
+          await offlineSyncService.enqueueAction('update_listing', { id: property.id, ...updates });
+        }
+      } else {
         await offlineSyncService.enqueueAction('update_listing', { id: property.id, ...updates });
       }
 
@@ -298,10 +313,14 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
     await db.properties.delete(id);
     await db.savedProperties.where('propertyId').equals(id).delete();
     await db.applications.where('propertyId').equals(id).delete();
-    try {
-      await deleteDoc(doc(firestoreDb, 'properties', id));
-    } catch (err) {
-      console.warn('Could not delete property from Firestore immediately:', err);
+    if (navigator.onLine) {
+      try {
+        await firebaseSyncService.trackCloudSync(async () => {
+          await deleteDoc(doc(firestoreDb, 'properties', id));
+        });
+      } catch (err) {
+        console.warn('Could not delete property from Firestore immediately:', err);
+      }
     }
 
     showNotice(`Property "${name}" has been permanently deleted.`);
@@ -314,10 +333,17 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
   ) => {
     await db.applications.update(app.id, { status: newStatus });
 
-    try {
-      await updateDoc(doc(firestoreDb, 'applications', app.id), { status: newStatus });
-    } catch (err) {
-      console.warn('Application status update note:', err);
+    if (auth.currentUser && navigator.onLine) {
+      try {
+        await firebaseSyncService.trackCloudSync(() =>
+          updateDoc(doc(firestoreDb, 'applications', app.id), { status: newStatus })
+        );
+      } catch (err) {
+        console.warn('Application status update note:', err);
+        await offlineSyncService.enqueueAction('submit_application', { ...app, status: newStatus });
+      }
+    } else {
+      await offlineSyncService.enqueueAction('submit_application', { ...app, status: newStatus });
     }
 
     const now = Date.now();
@@ -333,10 +359,16 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
       actionUrl: `listings?propertyId=${app.propertyId}`,
     };
 
-    try {
-      await setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(notifItem), { merge: true });
-    } catch (err) {
-      console.warn('Could not send application decision notification immediately, queued:', err);
+    if (auth.currentUser && navigator.onLine) {
+      try {
+        await firebaseSyncService.trackCloudSync(() =>
+          setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(notifItem), { merge: true })
+        );
+      } catch (err) {
+        console.warn('Could not send application decision notification immediately, queued:', err);
+        await offlineSyncService.enqueueAction('send_notification', notifItem);
+      }
+    } else {
       await offlineSyncService.enqueueAction('send_notification', notifItem);
     }
 
@@ -791,6 +823,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                 const isOccupied = property.availability === 'Occupied';
                 const takenInfo = getTakenStatus(property);
                 const thumbPhoto = getPrimaryListingPhoto(property.photos, property.propertyType);
+                const realPhotoCount = stripPlaceholderPhotos(property.photos).length;
                 const defaultFallback = getDefaultPlaceholderForPropertyType(property.propertyType);
 
                 return (
@@ -799,16 +832,32 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                     className="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
                   >
                     <div className="flex items-start sm:items-center gap-3.5 flex-1 min-w-0">
-                      <img
-                        src={thumbPhoto}
-                        alt={property.name}
-                        onClick={() => setPreviewingProperty(property)}
-                        onError={(e) => {
-                          (e.currentTarget as HTMLImageElement).src = defaultFallback;
-                        }}
-                        className={`w-20 h-20 rounded-xl ${isPlaceholderPhoto(thumbPhoto) ? 'object-contain p-2 bg-slate-50 border border-slate-200' : 'object-cover'} shrink-0 cursor-pointer hover:opacity-90 transition`}
-                        title="Click to view details"
-                      />
+                      <div className="relative shrink-0">
+                        <img
+                          src={thumbPhoto}
+                          alt={property.name}
+                          onClick={() => setPreviewingProperty(property)}
+                          onError={(e) => {
+                            (e.currentTarget as HTMLImageElement).src = defaultFallback;
+                          }}
+                          className={`w-20 h-20 rounded-xl ${isPlaceholderPhoto(thumbPhoto) ? 'object-contain p-2 bg-slate-50 border border-slate-200' : 'object-cover'} cursor-pointer hover:opacity-90 transition`}
+                          title="Click to view details"
+                        />
+                        {realPhotoCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingFocusPhotos(true);
+                              setEditingProperty(property);
+                            }}
+                            className="absolute -bottom-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-slate-900/90 hover:bg-emerald-700 text-white text-[9px] font-extrabold shadow-xs flex items-center gap-0.5 cursor-pointer"
+                            title="Manage, swap, replace, or remove listing photos"
+                          >
+                            <ImageIcon className="w-2.5 h-2.5" />
+                            <span>{realPhotoCount}</span>
+                          </button>
+                        )}
+                      </div>
 
                       <div className="space-y-1 min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
@@ -923,9 +972,25 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                         <span>View</span>
                       </button>
 
+                      {/* Manage / Swap / Replace Photos Button */}
+                      <button
+                        onClick={() => {
+                          setEditingFocusPhotos(true);
+                          setEditingProperty(property);
+                        }}
+                        className="flex items-center gap-1 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold transition cursor-pointer"
+                        title="Remove, replace, or swap listing photos & preview cover"
+                      >
+                        <ImageIcon className="w-3.5 h-3.5" />
+                        <span>Photos{realPhotoCount > 0 ? ` (${realPhotoCount})` : ''}</span>
+                      </button>
+
                       {/* Update / Edit Button */}
                       <button
-                        onClick={() => setEditingProperty(property)}
+                        onClick={() => {
+                          setEditingFocusPhotos(false);
+                          setEditingProperty(property);
+                        }}
                         className="flex items-center gap-1 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-semibold transition cursor-pointer"
                         title="Edit property details"
                       >
@@ -1131,9 +1196,14 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
       {editingProperty && (
         <CreateListingModal
           propertyToEdit={editingProperty}
-          onClose={() => setEditingProperty(null)}
+          initialFocusPhotos={editingFocusPhotos}
+          onClose={() => {
+            setEditingProperty(null);
+            setEditingFocusPhotos(false);
+          }}
           onCreated={() => {
             setEditingProperty(null);
+            setEditingFocusPhotos(false);
             showNotice('Property listing successfully updated!');
           }}
         />

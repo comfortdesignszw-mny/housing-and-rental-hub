@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
-import { offlineSyncService } from '../../services/offlineSync';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import { WifiOff, RefreshCw, CheckCircle2 } from 'lucide-react';
 
 export const OfflineBanner: React.FC = () => {
@@ -11,7 +11,7 @@ export const OfflineBanner: React.FC = () => {
   const [justSynced, setJustSynced] = useState(false);
 
   const pendingQueue = useLiveQuery(
-    () => db.offlineQueue.where('status').equals('pending').toArray(),
+    () => db.offlineQueue.where('status').anyOf('pending', 'failed').toArray(),
     []
   );
 
@@ -20,7 +20,7 @@ export const OfflineBanner: React.FC = () => {
   const handleManualSync = async () => {
     if (!isOnline) return;
     setSyncing(true);
-    await offlineSyncService.processQueue();
+    await firebaseSyncService.syncNow();
     setSyncing(false);
     setJustSynced(true);
     setTimeout(() => setJustSynced(false), 3000);

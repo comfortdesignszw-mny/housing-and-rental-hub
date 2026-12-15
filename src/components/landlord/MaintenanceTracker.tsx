@@ -23,6 +23,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { offlineSyncService } from '../../services/offlineSync';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import { notificationService } from '../../services/notificationService';
 
 interface MaintenanceTrackerProps {
@@ -161,8 +162,10 @@ export const MaintenanceTracker: React.FC<MaintenanceTrackerProps> = ({
 
     if (auth.currentUser && navigator.onLine) {
       try {
-        await setDoc(doc(firestoreDb, 'maintenanceRequests', ticket.id), sanitizeForFirestore(updateData), {
-          merge: true,
+        await firebaseSyncService.trackCloudSync(async () => {
+          await setDoc(doc(firestoreDb, 'maintenanceRequests', ticket.id), sanitizeForFirestore(updateData), {
+            merge: true,
+          });
         });
       } catch (err) {
         console.warn('Could not sync maintenance status update online, enqueued:', err);
@@ -251,7 +254,9 @@ export const MaintenanceTracker: React.FC<MaintenanceTrackerProps> = ({
 
       if (auth.currentUser && navigator.onLine) {
         try {
-          await setDoc(doc(firestoreDb, 'maintenanceRequests', ticketId), cleanTicket);
+          await firebaseSyncService.trackCloudSync(async () => {
+            await setDoc(doc(firestoreDb, 'maintenanceRequests', ticketId), cleanTicket);
+          });
         } catch (err) {
           console.warn('Could not save maintenance ticket online, enqueued:', err);
           await offlineSyncService.enqueueAction('submit_maintenance', cleanTicket);

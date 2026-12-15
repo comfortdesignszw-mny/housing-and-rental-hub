@@ -27,6 +27,21 @@ import {
   MaintenanceRequest,
 } from '../types';
 import { notificationService } from './notificationService';
+import { getDefaultPlaceholderForPropertyType } from '../utils/listingImages';
+
+export type CloudSyncVisualState = 'synced' | 'syncing' | 'offline';
+
+export interface CloudSyncSnapshot {
+  state: CloudSyncVisualState;
+  isOnline: boolean;
+  isSyncing: boolean;
+  activeOperations: number;
+  pendingQueueCount: number;
+  lastSyncedAt: number | null;
+  initialHydrationDone: boolean;
+}
+
+type SyncStatusListener = (snapshot: CloudSyncSnapshot) => void;
 
 function stripPropertyPII(prop: any, docId?: string): Property {
   const { landlordPhone: _lp, landlordEmail: _le, ...rest } = (prop || {}) as Property & { landlordEmail?: string };
@@ -43,7 +58,10 @@ function stripPropertyPII(prop: any, docId?: string): Property {
     availability: rest.availability || 'Immediate',
     moderationStatus: rest.moderationStatus || 'active',
     amenities: Array.isArray(rest.amenities) ? rest.amenities : [],
-    photos: Array.isArray(rest.photos) && rest.photos.length > 0 ? rest.photos.slice(0, 3) : ['/icon.svg'],
+    photos:
+      Array.isArray(rest.photos) && rest.photos.length > 0
+        ? rest.photos.slice(0, 3)
+        : [getDefaultPlaceholderForPropertyType(rest.propertyType)],
     views: typeof rest.views === 'number' ? rest.views : 0,
     rating: typeof rest.rating === 'number' ? rest.rating : 5.0,
     ratingCount: typeof rest.ratingCount === 'number' ? rest.ratingCount : 0,
@@ -120,6 +138,167 @@ class FirebaseSyncService {
   private isProcessingQueue = false;
   private isPublicSyncRunning = false;
   private currentSyncedUserId: string | null = null;
+  private activeOperations = 0;
+  private pendingQueueCount = 0;
+  private isOnlineState = typeof navigator !== 'undefined' ? navigator.onLine : true;
+  private lastSyncedAt: number | null = null;
+  private lastPublicRefreshAt = 0;
+  private inFlightRefresh: Promise<void> | null = null;
+  private initialPublicCollectionsLoaded = new Set<string>();
+  private initialHydrationDone = false;
+  private listeners = new Set<SyncStatusListener>();
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', () => {
+        this.isOnlineState = true;
+        this.emitSyncStatus();
+        void this.syncNow();
+      });
+
+      window.addEventListener('offline', () => {
+        this.isOnlineState = false;
+        this.emitSyncStatus();
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && navigator.onLine) {
+          this.isOnlineState = true;
+          void this.refreshPendingQueueCount().then(count => {
+            if (count > 0) {
+              void this.processOfflineQueue();
+            } else {
+              void this.refreshPublicCatalog(false);
+            }
+          });
+        }
+      });
+
+      void this.refreshPendingQueueCount();
+    }
+  }
+
+  public getSyncStatus(): CloudSyncSnapshot {
+    const online = typeof navigator !== 'undefined' ? navigator.onLine && this.isOnlineState : this.isOnlineState;
+    const isSyncing =
+      online &&
+      (this.activeOperations > 0 ||
+        this.isProcessingQueue ||
+        (this.isPublicSyncRunning && !this.initialHydrationDone));
+
+    const state: CloudSyncVisualState = !online
+      ? 'offline'
+      : isSyncing
+      ? 'syncing'
+      : 'synced';
+
+    return {
+      state,
+      isOnline: online,
+      isSyncing,
+      activeOperations: this.activeOperations,
+      pendingQueueCount: this.pendingQueueCount,
+      lastSyncedAt: this.lastSyncedAt,
+      initialHydrationDone: this.initialHydrationDone,
+    };
+  }
+
+  public subscribeSyncStatus(listener: SyncStatusListener): () => void {
+    this.listeners.add(listener);
+    listener(this.getSyncStatus());
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emitSyncStatus() {
+    const snap = this.getSyncStatus();
+    this.listeners.forEach(listener => {
+      try {
+        listener(snap);
+      } catch {
+        // Ignore subscriber error
+      }
+    });
+  }
+
+  public async refreshPendingQueueCount(): Promise<number> {
+    try {
+      const count = await dexieDb.offlineQueue
+        .filter(item => item.status === 'pending' || item.status === 'syncing')
+        .count();
+      this.pendingQueueCount = count;
+      this.emitSyncStatus();
+      return count;
+    } catch {
+      return this.pendingQueueCount;
+    }
+  }
+
+  public beginSyncOperation() {
+    this.activeOperations++;
+    this.emitSyncStatus();
+  }
+
+  public endSyncOperation(markSuccess = true) {
+    this.activeOperations = Math.max(0, this.activeOperations - 1);
+    if (markSuccess && this.isOnlineState) {
+      this.lastSyncedAt = Date.now();
+    }
+    this.emitSyncStatus();
+  }
+
+  /**
+   * Wraps any cloud write or read task so the top-bar sync indicator reflects active sync
+   * immediately on data entry and confirms with a green cloud on completion.
+   */
+  public async trackCloudSync<T>(task: () => Promise<T>): Promise<T> {
+    this.beginSyncOperation();
+    let succeeded = false;
+    try {
+      const result = await task();
+      succeeded = true;
+      return result;
+    } finally {
+      this.endSyncOperation(succeeded);
+    }
+  }
+
+  /**
+   * Immediately flushes pending offline writes and pulls latest global data from Firestore.
+   */
+  public async syncNow(): Promise<void> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      this.isOnlineState = false;
+      this.emitSyncStatus();
+      return;
+    }
+    this.isOnlineState = true;
+    this.emitSyncStatus();
+
+    await Promise.allSettled([
+      this.processOfflineQueue(),
+      this.refreshPublicCatalog(true),
+    ]);
+  }
+
+  private markCollectionHydrated(name: string, fromCache: boolean) {
+    this.initialPublicCollectionsLoaded.add(name);
+    if (
+      !this.initialHydrationDone &&
+      (this.initialPublicCollectionsLoaded.has('properties') ||
+        this.initialPublicCollectionsLoaded.size >= 2)
+    ) {
+      this.initialHydrationDone = true;
+      if (!fromCache && this.isOnlineState) {
+        this.lastSyncedAt = Date.now();
+      }
+      this.emitSyncStatus();
+    } else if (!fromCache && this.isOnlineState) {
+      this.lastSyncedAt = Date.now();
+      this.emitSyncStatus();
+    }
+  }
 
   private handleListenerError(error: unknown, path: string, requiresAuth: boolean) {
     if (requiresAuth && !auth.currentUser) {
@@ -127,7 +306,12 @@ class FirebaseSyncService {
       return;
     }
     const errMsg = error instanceof Error ? error.message : String(error);
-    if (errMsg.includes('the client is offline')) {
+    if (errMsg.includes('the client is offline') || errMsg.includes('unavailable')) {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        this.isOnlineState = false;
+      }
+      this.initialHydrationDone = true;
+      this.emitSyncStatus();
       return;
     }
     console.warn(
@@ -138,71 +322,108 @@ class FirebaseSyncService {
 
   /**
    * Refreshes the public catalog from Firestore into local Dexie cache immediately.
-   * Runs for all users, guests, new browser sessions, and cross-device sync.
+   * Deduplicated & throttled unless force=true so tab navigation stays instant.
    */
-  public async refreshPublicCatalog(): Promise<void> {
-    try {
-      const [propSnap, roomSnap, neededSnap, adSnap] = await Promise.allSettled([
-        getDocs(query(collection(firestoreDb, 'properties'), limit(200))),
-        getDocs(query(collection(firestoreDb, 'roommateProfiles'), limit(200))),
-        getDocs(query(collection(firestoreDb, 'propertiesNeeded'), limit(200))),
-        getDocs(query(collection(firestoreDb, 'classifiedAds'), limit(200))),
-      ]);
-
-      if (propSnap.status === 'fulfilled' && !propSnap.value.empty) {
-        const props: Property[] = [];
-        propSnap.value.forEach(d => props.push(stripPropertyPII(d.data(), d.id)));
-        await safeBulkPut(dexieDb.properties, props);
-      }
-
-      if (roomSnap.status === 'fulfilled' && !roomSnap.value.empty) {
-        const rooms: RoommateProfile[] = [];
-        roomSnap.value.forEach(d => rooms.push(stripRoommatePII(d.data(), d.id)));
-        await safeBulkPut(dexieDb.roommateProfiles, rooms);
-      }
-
-      if (neededSnap.status === 'fulfilled' && !neededSnap.value.empty) {
-        const neededList: PropertyNeeded[] = [];
-        neededSnap.value.forEach(d => neededList.push(stripPropertyNeededPII(d.data(), d.id)));
-        await safeBulkPut(dexieDb.propertiesNeeded, neededList);
-      }
-
-      if (adSnap.status === 'fulfilled' && !adSnap.value.empty) {
-        const adsList: ClassifiedAd[] = [];
-        adSnap.value.forEach(d => adsList.push(d.data() as ClassifiedAd));
-        await safeBulkPut(dexieDb.classifiedAds, adsList);
-      }
-
-      // Purge any stuck queue items with permission errors from previous runs
-      const staleQueue = await dexieDb.offlineQueue.where('status').equals('failed').toArray();
-      for (const sq of staleQueue) {
-        if (
-          sq.errorMessage?.includes('permission') ||
-          sq.errorMessage?.includes('Missing or insufficient permissions') ||
-          sq.retryCount >= 2
-        ) {
-          await dexieDb.offlineQueue.delete(sq.id);
-        }
-      }
-    } catch (err) {
-      console.warn('Public cloud cache hydration note:', err);
+  public async refreshPublicCatalog(force = false): Promise<void> {
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      this.isOnlineState = false;
+      this.initialHydrationDone = true;
+      this.emitSyncStatus();
+      return;
     }
+
+    const now = Date.now();
+    if (!force && this.isPublicSyncRunning && this.initialHydrationDone && now - this.lastPublicRefreshAt < 15000) {
+      return;
+    }
+
+    if (this.inFlightRefresh) {
+      return this.inFlightRefresh;
+    }
+
+    this.inFlightRefresh = (async () => {
+      this.beginSyncOperation();
+      let succeeded = false;
+      try {
+        const [propSnap, roomSnap, neededSnap, adSnap] = await Promise.allSettled([
+          getDocs(query(collection(firestoreDb, 'properties'), limit(200))),
+          getDocs(query(collection(firestoreDb, 'roommateProfiles'), limit(200))),
+          getDocs(query(collection(firestoreDb, 'propertiesNeeded'), limit(200))),
+          getDocs(query(collection(firestoreDb, 'classifiedAds'), limit(200))),
+        ]);
+
+        if (propSnap.status === 'fulfilled' && !propSnap.value.empty) {
+          const props: Property[] = [];
+          propSnap.value.forEach(d => props.push(stripPropertyPII(d.data(), d.id)));
+          await safeBulkPut(dexieDb.properties, props);
+        }
+
+        if (roomSnap.status === 'fulfilled' && !roomSnap.value.empty) {
+          const rooms: RoommateProfile[] = [];
+          roomSnap.value.forEach(d => rooms.push(stripRoommatePII(d.data(), d.id)));
+          await safeBulkPut(dexieDb.roommateProfiles, rooms);
+        }
+
+        if (neededSnap.status === 'fulfilled' && !neededSnap.value.empty) {
+          const neededList: PropertyNeeded[] = [];
+          neededSnap.value.forEach(d => neededList.push(stripPropertyNeededPII(d.data(), d.id)));
+          await safeBulkPut(dexieDb.propertiesNeeded, neededList);
+        }
+
+        if (adSnap.status === 'fulfilled' && !adSnap.value.empty) {
+          const adsList: ClassifiedAd[] = [];
+          adSnap.value.forEach(d => adsList.push(d.data() as ClassifiedAd));
+          await safeBulkPut(dexieDb.classifiedAds, adsList);
+        }
+
+        // Purge any stuck queue items with permission errors from previous runs
+        const staleQueue = await dexieDb.offlineQueue.where('status').equals('failed').toArray();
+        for (const sq of staleQueue) {
+          if (
+            sq.errorMessage?.includes('permission') ||
+            sq.errorMessage?.includes('Missing or insufficient permissions') ||
+            sq.retryCount >= 2
+          ) {
+            await dexieDb.offlineQueue.delete(sq.id);
+          }
+        }
+
+        this.lastPublicRefreshAt = Date.now();
+        this.initialHydrationDone = true;
+        succeeded = true;
+        await this.refreshPendingQueueCount();
+      } catch (err) {
+        console.warn('Public cloud cache hydration note:', err);
+        this.initialHydrationDone = true;
+      } finally {
+        this.inFlightRefresh = null;
+        this.endSyncOperation(succeeded);
+      }
+    })();
+
+    return this.inFlightRefresh;
   }
 
   /**
-   * Starts live public listeners for Properties, Roommates, Demands, and Classifieds.
+   * Starts live public listeners immediately without blocking on prior getDocs roundtrips.
    * Runs for all users, all sessions, and all guest browsers across devices.
    */
-  public async startPublicSync() {
+  public startPublicSync() {
     if (this.isPublicSyncRunning) {
-      // Trigger a quick fetch if already running
-      this.refreshPublicCatalog().catch(() => {});
       return;
     }
     this.isPublicSyncRunning = true;
+    this.emitSyncStatus();
 
-    // Fast initial population from Firestore into IndexedDB cache
-    await this.refreshPublicCatalog();
+    // Fail-safe hydration mark if offline or network stalls on cold start
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        if (!this.initialHydrationDone) {
+          this.initialHydrationDone = true;
+          this.emitSyncStatus();
+        }
+      }, 2500);
+    }
 
     // 1. Real-time Properties Listener (all sessions, all devices, including guests)
     const propertiesPath = 'properties';
@@ -211,8 +432,10 @@ class FirebaseSyncService {
       async snapshot => {
         try {
           const props: Property[] = [];
+          const remoteIds = new Set<string>();
           snapshot.forEach(docSnap => {
             props.push(stripPropertyPII(docSnap.data(), docSnap.id));
+            remoteIds.add(docSnap.id);
           });
 
           for (const change of snapshot.docChanges()) {
@@ -221,11 +444,26 @@ class FirebaseSyncService {
             }
           }
 
+          if (!snapshot.metadata.fromCache && remoteIds.size < 200) {
+            const pendingQueue = await dexieDb.offlineQueue
+              .filter(q => q.actionType === 'create_listing' || q.actionType === 'update_listing')
+              .toArray();
+            const pendingIds = new Set(pendingQueue.map(q => q.payload?.id).filter(Boolean));
+            const localProps = await dexieDb.properties.toArray();
+            for (const localProp of localProps) {
+              if (!remoteIds.has(localProp.id) && !pendingIds.has(localProp.id)) {
+                await dexieDb.properties.delete(localProp.id);
+              }
+            }
+          }
+
           if (props.length > 0) {
             await safeBulkPut(dexieDb.properties, props);
           }
+          this.markCollectionHydrated('properties', snapshot.metadata.fromCache);
         } catch (syncErr) {
           console.error('Properties sync error:', syncErr);
+          this.markCollectionHydrated('properties', true);
         }
       },
       error => {
@@ -241,8 +479,10 @@ class FirebaseSyncService {
       async snapshot => {
         try {
           const profiles: RoommateProfile[] = [];
+          const remoteIds = new Set<string>();
           snapshot.forEach(docSnap => {
             profiles.push(stripRoommatePII(docSnap.data(), docSnap.id));
+            remoteIds.add(docSnap.id);
           });
 
           for (const change of snapshot.docChanges()) {
@@ -251,11 +491,22 @@ class FirebaseSyncService {
             }
           }
 
+          if (!snapshot.metadata.fromCache && remoteIds.size < 200) {
+            const localProfiles = await dexieDb.roommateProfiles.toArray();
+            for (const localProf of localProfiles) {
+              if (!remoteIds.has(localProf.id)) {
+                await dexieDb.roommateProfiles.delete(localProf.id);
+              }
+            }
+          }
+
           if (profiles.length > 0) {
             await safeBulkPut(dexieDb.roommateProfiles, profiles);
           }
+          this.markCollectionHydrated('roommateProfiles', snapshot.metadata.fromCache);
         } catch (syncErr) {
           console.error('Roommate sync error:', syncErr);
+          this.markCollectionHydrated('roommateProfiles', true);
         }
       },
       error => {
@@ -271,8 +522,10 @@ class FirebaseSyncService {
       async snapshot => {
         try {
           const needed: PropertyNeeded[] = [];
+          const remoteIds = new Set<string>();
           snapshot.forEach(docSnap => {
             needed.push(stripPropertyNeededPII(docSnap.data(), docSnap.id));
+            remoteIds.add(docSnap.id);
           });
 
           for (const change of snapshot.docChanges()) {
@@ -281,11 +534,26 @@ class FirebaseSyncService {
             }
           }
 
+          if (!snapshot.metadata.fromCache && remoteIds.size < 200) {
+            const pendingQueue = await dexieDb.offlineQueue
+              .filter(q => q.actionType === 'create_property_needed' || q.actionType === 'update_property_needed')
+              .toArray();
+            const pendingIds = new Set(pendingQueue.map(q => q.payload?.id).filter(Boolean));
+            const localNeeded = await dexieDb.propertiesNeeded.toArray();
+            for (const localItem of localNeeded) {
+              if (!remoteIds.has(localItem.id) && !pendingIds.has(localItem.id)) {
+                await dexieDb.propertiesNeeded.delete(localItem.id);
+              }
+            }
+          }
+
           if (needed.length > 0) {
             await safeBulkPut(dexieDb.propertiesNeeded, needed);
           }
+          this.markCollectionHydrated('propertiesNeeded', snapshot.metadata.fromCache);
         } catch (syncErr) {
           console.error('PropertiesNeeded sync error:', syncErr);
+          this.markCollectionHydrated('propertiesNeeded', true);
         }
       },
       error => {
@@ -308,7 +576,7 @@ class FirebaseSyncService {
             remoteIds.add(docSnap.id);
           });
 
-          if (!snapshot.metadata.fromCache) {
+          if (!snapshot.metadata.fromCache && remoteIds.size < 200) {
             const pendingQueue = await dexieDb.offlineQueue
               .where('actionType')
               .equals('save_classified_ad')
@@ -325,8 +593,10 @@ class FirebaseSyncService {
           if (ads.length > 0) {
             await safeBulkPut(dexieDb.classifiedAds, ads);
           }
+          this.markCollectionHydrated('classifiedAds', snapshot.metadata.fromCache);
         } catch (syncErr) {
           console.error('ClassifiedAds sync error:', syncErr);
+          this.markCollectionHydrated('classifiedAds', true);
         }
       },
       error => {
@@ -343,6 +613,9 @@ class FirebaseSyncService {
     this.publicUnsubscribers.forEach(unsub => unsub());
     this.publicUnsubscribers = [];
     this.isPublicSyncRunning = false;
+    this.initialPublicCollectionsLoaded.clear();
+    this.initialHydrationDone = false;
+    this.emitSyncStatus();
   }
 
   /**
@@ -820,6 +1093,8 @@ class FirebaseSyncService {
       case 'update_maintenance_status':
         return payload.landlordId === currentUid || payload.tenantId === currentUid;
       case 'create_property_needed':
+      case 'update_property_needed':
+      case 'delete_property_needed':
         return payload.tenantId === currentUid;
       case 'make_property_offer':
         return payload.landlordId === currentUid;
@@ -841,16 +1116,20 @@ class FirebaseSyncService {
   public async processOfflineQueue(): Promise<{ processed: number; errors: number }> {
     if (this.isProcessingQueue) return { processed: 0, errors: 0 };
     const activeUid = auth.currentUser?.uid;
-    if (!navigator.onLine || !activeUid) return { processed: 0, errors: 0 };
+    if (!navigator.onLine || !activeUid) {
+      await this.refreshPendingQueueCount();
+      return { processed: 0, errors: 0 };
+    }
 
     this.isProcessingQueue = true;
+    this.beginSyncOperation();
     let processed = 0;
     let errors = 0;
 
     try {
       const pendingItems = await dexieDb.offlineQueue
         .where('status')
-        .equals('pending')
+        .anyOf('pending', 'failed')
         .toArray();
 
       for (const item of pendingItems) {
@@ -912,6 +1191,18 @@ class FirebaseSyncService {
             if (req && req.id) {
               await setDoc(doc(firestoreDb, 'propertiesNeeded', req.id), req, { merge: true });
             }
+          } else if (item.actionType === 'update_property_needed') {
+            const req = sanitizeForFirestore(item.payload || {});
+            if (req && req.id) {
+              const { id: reqId, tenantPhone: _tp, tenantWhatsApp: _tw, tenantEmail: _te, tenantId: _tid, updates: nestedUpdates, ...flatUpdates } = req;
+              const updates = sanitizeForFirestore(nestedUpdates || flatUpdates);
+              await setDoc(doc(firestoreDb, 'propertiesNeeded', reqId), updates, { merge: true });
+            }
+          } else if (item.actionType === 'delete_property_needed') {
+            const reqId = item.payload?.id;
+            if (reqId) {
+              await deleteDoc(doc(firestoreDb, 'propertiesNeeded', reqId));
+            }
           } else if (item.actionType === 'make_property_offer') {
             const offer = sanitizeForFirestore(item.payload as PropertyOffer);
             if (offer && offer.id) {
@@ -962,6 +1253,8 @@ class FirebaseSyncService {
       }
     } finally {
       this.isProcessingQueue = false;
+      await this.refreshPendingQueueCount();
+      this.endSyncOperation(errors === 0);
     }
 
     return { processed, errors };

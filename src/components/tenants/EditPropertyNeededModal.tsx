@@ -3,6 +3,8 @@ import { PropertyNeeded } from '../../types';
 import { db } from '../../db/db';
 import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { doc, updateDoc, setDoc, getDoc, deleteField } from 'firebase/firestore';
+import { firebaseSyncService } from '../../services/firebaseSync';
+import { offlineSyncService } from '../../services/offlineSync';
 import {
   X,
   Sparkles,
@@ -170,29 +172,44 @@ export const EditPropertyNeededModal: React.FC<EditPropertyNeededModalProps> = (
       // 1. Update local Dexie table (public non-PII record)
       await db.propertiesNeeded.update(propertyNeeded.id, updatedRecord);
 
-      // 2. Sync non-PII request to Firestore and strip legacy PII fields
-      if (auth.currentUser) {
+      // 2. Sync non-PII request to Firestore immediately when online, or queue offline
+      const firestoreClean = sanitizeForFirestore(updatedRecord);
+      if (auth.currentUser && navigator.onLine) {
         try {
-          const firestoreClean = sanitizeForFirestore(updatedRecord);
-          await updateDoc(doc(firestoreDb, 'propertiesNeeded', propertyNeeded.id), {
-            ...firestoreClean,
-            tenantPhone: deleteField(),
-            tenantWhatsApp: deleteField(),
-            tenantEmail: deleteField(),
+          await firebaseSyncService.trackCloudSync(async () => {
+            await Promise.all([
+              updateDoc(doc(firestoreDb, 'propertiesNeeded', propertyNeeded.id), {
+                ...firestoreClean,
+                tenantPhone: deleteField(),
+                tenantWhatsApp: deleteField(),
+                tenantEmail: deleteField(),
+              }),
+              setDoc(
+                doc(firestoreDb, 'propertyNeededContacts', propertyNeeded.id),
+                sanitizeForFirestore({
+                  id: propertyNeeded.id,
+                  ownerId: propertyNeeded.tenantId,
+                  phone: tenantPhone.trim(),
+                  whatsappNumber: tenantWhatsApp.trim() || tenantPhone.trim(),
+                  updatedAt: Date.now(),
+                })
+              ),
+            ]);
           });
-          await setDoc(
-            doc(firestoreDb, 'propertyNeededContacts', propertyNeeded.id),
-            sanitizeForFirestore({
-              id: propertyNeeded.id,
-              ownerId: propertyNeeded.tenantId,
-              phone: tenantPhone.trim(),
-              whatsappNumber: tenantWhatsApp.trim() || tenantPhone.trim(),
-              updatedAt: Date.now(),
-            })
-          );
         } catch (fErr) {
-          console.warn('Could not sync updated PropertyNeeded to Firestore:', fErr);
+          console.warn('Could not sync updated PropertyNeeded online, queued:', fErr);
+          await offlineSyncService.enqueueAction('update_property_needed', {
+            id: propertyNeeded.id,
+            tenantId: propertyNeeded.tenantId,
+            ...firestoreClean,
+          });
         }
+      } else {
+        await offlineSyncService.enqueueAction('update_property_needed', {
+          id: propertyNeeded.id,
+          tenantId: propertyNeeded.tenantId,
+          ...firestoreClean,
+        });
       }
 
       setSaving(false);

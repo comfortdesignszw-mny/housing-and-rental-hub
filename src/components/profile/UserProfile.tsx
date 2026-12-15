@@ -59,6 +59,7 @@ import { CopyrightAgentModal } from '../legal/CopyrightAgentModal';
 import { NotificationSettingsModal } from '../notifications/NotificationSettingsModal';
 import { notificationService } from '../../services/notificationService';
 import { firebaseSyncService } from '../../services/firebaseSync';
+import { offlineSyncService } from '../../services/offlineSync';
 import {
   exportAccountData,
   downloadAccountDataFile,
@@ -539,14 +540,33 @@ export const UserProfile: React.FC<UserProfileProps> = ({
         updatedAt: now,
       });
 
-      try {
-        await updateDoc(doc(firestoreDb, 'propertiesNeeded', item.id), {
+      if (navigator.onLine && auth.currentUser) {
+        try {
+          await firebaseSyncService.trackCloudSync(async () => {
+            await updateDoc(doc(firestoreDb, 'propertiesNeeded', item.id), {
+              status: nextStatus,
+              foundAt: updatedFoundAt || null,
+              updatedAt: now,
+            });
+          });
+        } catch (fErr) {
+          console.warn('Could not sync found status to Firestore, queued:', fErr);
+          await offlineSyncService.enqueueAction('update_property_needed', {
+            id: item.id,
+            tenantId: item.tenantId,
+            status: nextStatus,
+            foundAt: updatedFoundAt,
+            updatedAt: now,
+          });
+        }
+      } else {
+        await offlineSyncService.enqueueAction('update_property_needed', {
+          id: item.id,
+          tenantId: item.tenantId,
           status: nextStatus,
-          foundAt: updatedFoundAt || null,
+          foundAt: updatedFoundAt,
           updatedAt: now,
         });
-      } catch (fErr) {
-        console.warn('Could not sync found status to Firestore:', fErr);
       }
 
       showToast(
@@ -563,10 +583,23 @@ export const UserProfile: React.FC<UserProfileProps> = ({
   const executeDeletePropertyNeeded = async (item: PropertyNeeded) => {
     try {
       await db.propertiesNeeded.delete(item.id);
-      try {
-        await deleteDoc(doc(firestoreDb, 'propertiesNeeded', item.id));
-      } catch (fErr) {
-        console.warn('Could not delete request from Firestore:', fErr);
+      if (navigator.onLine && auth.currentUser) {
+        try {
+          await firebaseSyncService.trackCloudSync(async () => {
+            await deleteDoc(doc(firestoreDb, 'propertiesNeeded', item.id));
+          });
+        } catch (fErr) {
+          console.warn('Could not delete request from Firestore, queued:', fErr);
+          await offlineSyncService.enqueueAction('delete_property_needed', {
+            id: item.id,
+            tenantId: item.tenantId,
+          });
+        }
+      } else {
+        await offlineSyncService.enqueueAction('delete_property_needed', {
+          id: item.id,
+          tenantId: item.tenantId,
+        });
       }
       setConfirmDeleteRequestId(null);
       showToast('Accommodation request deleted successfully.');

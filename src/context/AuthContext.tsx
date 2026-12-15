@@ -165,14 +165,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [isLoading, currentUser?.role, refreshRegisteredUsers]);
 
-  // Online/Offline queue processor listener
-  useEffect(() => {
-    const handleOnline = () => {
-      firebaseSyncService.processOfflineQueue();
-    };
-    window.addEventListener('online', handleOnline);
-    return () => window.removeEventListener('online', handleOnline);
-  }, []);
+  // Online/Offline detection and instant queue flushing are managed centrally by firebaseSyncService.
 
   // Firebase Auth State Listener with strict role verification, ban checks, & shared-phone isolation
   useEffect(() => {
@@ -286,6 +279,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
           // Start authenticated user-specific sync (messages, applications, notifications, reports)
           firebaseSyncService.startUserSync(userProfile.id, userProfile.role === 'admin');
+          if (navigator.onLine) {
+            void firebaseSyncService.processOfflineQueue();
+          }
         } catch (err) {
           console.error('Error hydrating user profile from Firebase:', err);
         }
@@ -440,29 +436,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       createdAt: currentUser.createdAt,
     };
 
-    try {
-      const sanitizedUpdates = sanitizeForFirestore({
-        name: updated.name,
-        companyName: updated.companyName || '',
-        phone: updated.phone,
-        whatsappNumber: updated.whatsappNumber || updated.phone,
-        bio: updated.bio || '',
-        city: updated.city || 'Harare',
-        avatar: updated.avatar || '',
-        birthDate: updated.birthDate || '',
-        age: typeof updated.age === 'number' ? updated.age : 0,
-        ageConfirmed: updated.ageConfirmed ?? true,
-        whatsappNotificationsEnabled: updated.whatsappNotificationsEnabled ?? true,
-        emailNotificationsEnabled: updated.emailNotificationsEnabled ?? true,
-        subscriptionTier: updated.subscriptionTier || 'free',
-        subscriptionStatus: updated.subscriptionStatus || 'none',
-        subscriptionRenewsAt: typeof updated.subscriptionRenewsAt === 'number' ? updated.subscriptionRenewsAt : 0,
-        subscriptionAutoRenew: updated.subscriptionAutoRenew ?? false,
-        ...(updated.notificationSettings ? { notificationSettings: updated.notificationSettings } : {}),
-      });
-      await updateDoc(doc(firestoreDb, 'users', currentUser.id), sanitizedUpdates);
-    } catch (err) {
-      console.warn('Network update failed, saved locally:', err);
+    if (auth.currentUser && navigator.onLine) {
+      try {
+        const sanitizedUpdates = sanitizeForFirestore({
+          name: updated.name,
+          companyName: updated.companyName || '',
+          phone: updated.phone,
+          whatsappNumber: updated.whatsappNumber || updated.phone,
+          bio: updated.bio || '',
+          city: updated.city || 'Harare',
+          avatar: updated.avatar || '',
+          birthDate: updated.birthDate || '',
+          age: typeof updated.age === 'number' ? updated.age : 0,
+          ageConfirmed: updated.ageConfirmed ?? true,
+          whatsappNotificationsEnabled: updated.whatsappNotificationsEnabled ?? true,
+          emailNotificationsEnabled: updated.emailNotificationsEnabled ?? true,
+          subscriptionTier: updated.subscriptionTier || 'free',
+          subscriptionStatus: updated.subscriptionStatus || 'none',
+          subscriptionRenewsAt: typeof updated.subscriptionRenewsAt === 'number' ? updated.subscriptionRenewsAt : 0,
+          subscriptionAutoRenew: updated.subscriptionAutoRenew ?? false,
+          ...(updated.notificationSettings ? { notificationSettings: updated.notificationSettings } : {}),
+        });
+        await firebaseSyncService.trackCloudSync(() =>
+          updateDoc(doc(firestoreDb, 'users', currentUser.id), sanitizedUpdates)
+        );
+      } catch (err) {
+        console.warn('Network update failed, saved locally:', err);
+      }
     }
 
     await dexieDb.users.put(updated);

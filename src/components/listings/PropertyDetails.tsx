@@ -43,6 +43,7 @@ import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { notificationService } from '../../services/notificationService';
 import { offlineSyncService } from '../../services/offlineSync';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import {
   getDisplayListingPhotos,
   isPlaceholderPhoto,
@@ -295,7 +296,9 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
 
       if (auth.currentUser && navigator.onLine) {
         try {
-          await setDoc(doc(firestoreDb, 'maintenanceRequests', ticketId), cleanTicket);
+          await firebaseSyncService.trackCloudSync(async () => {
+            await setDoc(doc(firestoreDb, 'maintenanceRequests', ticketId), cleanTicket);
+          });
         } catch {
           await offlineSyncService.enqueueAction('submit_maintenance', cleanTicket);
         }
@@ -326,7 +329,9 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
 
       if (auth.currentUser && navigator.onLine) {
         try {
-          await setDoc(doc(firestoreDb, 'notifications', notifId), cleanNotif);
+          await firebaseSyncService.trackCloudSync(async () => {
+            await setDoc(doc(firestoreDb, 'notifications', notifId), cleanNotif);
+          });
         } catch {
           await offlineSyncService.enqueueAction('send_notification', cleanNotif);
         }
@@ -427,9 +432,10 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
         <div className="overflow-y-auto flex-1 p-4 sm:p-6 space-y-6">
           {/* Photos Gallery (Tap image to open zoomable lightbox) */}
           {(() => {
-            const defaultFallback = getDefaultPlaceholderForPropertyType(property.propertyType);
-            const safePhotos = getDisplayListingPhotos(property.photos, property.propertyType);
-            const currentPhoto = safePhotos[activePhotoIdx] || safePhotos[0] || defaultFallback;
+            const defaultFallback = getDefaultPlaceholderForPropertyType(currentProp.propertyType);
+            const safePhotos = getDisplayListingPhotos(currentProp.photos, currentProp.propertyType);
+            const boundedIdx = Math.min(activePhotoIdx, Math.max(0, safePhotos.length - 1));
+            const currentPhoto = safePhotos[boundedIdx] || safePhotos[0] || defaultFallback;
             const isPlaceholder = isPlaceholderPhoto(currentPhoto);
             return (
               <div className="space-y-2">
@@ -1252,9 +1258,10 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
 
       {/* Interactive Zoomable Photo Lightbox (Pinch-Zoom + Click-to-Zoom 2x) */}
       {isLightboxOpen && (() => {
-        const defaultFallback = getDefaultPlaceholderForPropertyType(property.propertyType);
-        const safePhotos = getDisplayListingPhotos(property.photos, property.propertyType);
-        const currentPhoto = safePhotos[activePhotoIdx] || safePhotos[0] || defaultFallback;
+        const defaultFallback = getDefaultPlaceholderForPropertyType(currentProp.propertyType);
+        const safePhotos = getDisplayListingPhotos(currentProp.photos, currentProp.propertyType);
+        const boundedIdx = Math.min(activePhotoIdx, Math.max(0, safePhotos.length - 1));
+        const currentPhoto = safePhotos[boundedIdx] || safePhotos[0] || defaultFallback;
         return (
           <div
             className="fixed inset-0 z-[80] bg-black/95 flex flex-col justify-between p-3 sm:p-6"
@@ -1262,7 +1269,7 @@ export const PropertyDetails: React.FC<PropertyDetailsProps> = ({
           >
             <div className="flex items-center justify-between text-white">
               <span className="text-xs sm:text-sm font-bold truncate max-w-[65%]">
-                {property.name} ({activePhotoIdx + 1} / {safePhotos.length})
+                {currentProp.name} ({boundedIdx + 1} / {safePhotos.length})
               </span>
               <div className="flex items-center gap-2">
                 <button

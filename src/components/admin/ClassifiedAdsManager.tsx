@@ -6,6 +6,7 @@ import { db } from '../../db/db';
 import { db as firestoreDb, auth, sanitizeForFirestore } from '../../db/firebase';
 import { doc, setDoc, deleteDoc } from 'firebase/firestore';
 import { offlineSyncService } from '../../services/offlineSync';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import { compressImageToMaxBytes, formatBytes } from '../../services/imageCompression';
 import {
   Plus,
@@ -213,7 +214,9 @@ export const ClassifiedAdsManager: React.FC = () => {
     try {
       await db.classifiedAds.put(newAd);
       if (navigator.onLine && auth.currentUser) {
-        await setDoc(doc(firestoreDb, 'classifiedAds', adId), sanitizeForFirestore(newAd));
+        await firebaseSyncService.trackCloudSync(async () => {
+          await setDoc(doc(firestoreDb, 'classifiedAds', adId), sanitizeForFirestore(newAd));
+        });
       } else {
         await offlineSyncService.enqueueAction('save_classified_ad', newAd);
       }
@@ -245,7 +248,9 @@ export const ClassifiedAdsManager: React.FC = () => {
     try {
       await db.classifiedAds.put(updated);
       if (navigator.onLine && auth.currentUser) {
-        await setDoc(doc(firestoreDb, 'classifiedAds', ad.id), sanitizeForFirestore(updated));
+        await firebaseSyncService.trackCloudSync(async () => {
+          await setDoc(doc(firestoreDb, 'classifiedAds', ad.id), sanitizeForFirestore(updated));
+        });
       } else {
         await offlineSyncService.enqueueAction('save_classified_ad', updated);
       }
@@ -262,7 +267,9 @@ export const ClassifiedAdsManager: React.FC = () => {
     try {
       await db.classifiedAds.delete(id);
       if (navigator.onLine && auth.currentUser) {
-        await deleteDoc(doc(firestoreDb, 'classifiedAds', id));
+        await firebaseSyncService.trackCloudSync(async () => {
+          await deleteDoc(doc(firestoreDb, 'classifiedAds', id));
+        });
       } else {
         await offlineSyncService.enqueueAction('delete_classified_ad', { id });
       }

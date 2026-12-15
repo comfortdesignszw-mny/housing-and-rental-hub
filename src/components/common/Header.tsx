@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
-import { useOnlineStatus } from '../../hooks/useOnlineStatus';
+import { useCloudSyncStatus } from '../../hooks/useCloudSyncStatus';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   Bell,
@@ -9,12 +10,13 @@ import {
   ShieldCheck,
   LogOut,
   LogIn,
-  User,
   CheckCircle2,
   Volume2,
   VolumeX,
   Zap,
   MessageSquare,
+  Cloud,
+  RefreshCw,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
@@ -39,7 +41,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenMessages,
 }) => {
   const { currentUser, role, isGuest, isAuthenticated, logout } = useAuth();
-  const isOnline = useOnlineStatus();
+  const syncStatus = useCloudSyncStatus();
   const [showAccountMenu, setShowAccountMenu] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
 
@@ -134,22 +136,51 @@ export const Header: React.FC<HeaderProps> = ({
             </button>
           )}
 
-          {/* Offline/Online Indicator */}
-          <div
-            className={`flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-medium ${
-              isOnline
-                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200/50'
-                : 'bg-amber-50 text-amber-800 border border-amber-200'
+          {/* Cloud Sync Status Icon (Green Cloud = Synced, Circulating Green Arrows = Syncing, Orange Cloud = Offline) */}
+          <button
+            type="button"
+            onClick={() => {
+              if (syncStatus.isOnline) {
+                void firebaseSyncService.syncNow();
+              }
+            }}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer active:scale-95 ${
+              syncStatus.state === 'offline'
+                ? 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100'
+                : syncStatus.state === 'syncing'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
             }`}
-            title={isOnline ? 'Online - Connected to Firestore' : 'Offline - Queuing changes locally in IndexedDB'}
+            title={
+              syncStatus.state === 'offline'
+                ? `Offline Mode${syncStatus.pendingQueueCount > 0 ? ` (${syncStatus.pendingQueueCount} pending)` : ''} — Changes saved locally & sync automatically when connected`
+                : syncStatus.state === 'syncing'
+                ? 'Syncing with cloud database...'
+                : `Cloud synced & up to date${syncStatus.lastSyncedAt ? ` (${new Date(syncStatus.lastSyncedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''} • Click to sync now`
+            }
+            aria-label={
+              syncStatus.state === 'offline'
+                ? 'Cloud sync offline'
+                : syncStatus.state === 'syncing'
+                ? 'Syncing with cloud database'
+                : 'Cloud database synced'
+            }
           >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                isOnline ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
-              }`}
-            />
-            <span className="hidden sm:inline">{isOnline ? 'Online' : 'Offline'}</span>
-          </div>
+            {syncStatus.state === 'syncing' ? (
+              <RefreshCw className="w-4 h-4 text-emerald-600 animate-spin shrink-0" strokeWidth={2.5} />
+            ) : syncStatus.state === 'offline' ? (
+              <Cloud className="w-4 h-4 text-orange-500 fill-orange-500/20 shrink-0" strokeWidth={2.25} />
+            ) : (
+              <Cloud className="w-4 h-4 text-emerald-600 fill-emerald-500/20 shrink-0" strokeWidth={2.25} />
+            )}
+            <span className="hidden sm:inline">
+              {syncStatus.state === 'offline'
+                ? `Offline${syncStatus.pendingQueueCount > 0 ? ` (${syncStatus.pendingQueueCount})` : ''}`
+                : syncStatus.state === 'syncing'
+                ? 'Syncing...'
+                : 'Synced'}
+            </span>
+          </button>
 
           {/* Direct Messages with Red Unread Counter */}
           {!isGuest && onOpenMessages && (

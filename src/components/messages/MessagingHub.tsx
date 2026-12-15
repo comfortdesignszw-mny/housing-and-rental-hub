@@ -27,6 +27,7 @@ import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
 import { offlineSyncService } from '../../services/offlineSync';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import { NotificationItem } from '../../types';
 import { notificationService } from '../../services/notificationService';
 
@@ -244,18 +245,9 @@ export const MessagingHub: React.FC<MessagingHubProps> = ({
     setDecryptedMap(prev => ({ ...prev, [messageId]: rawContent }));
 
     // Send to Firestore if online, otherwise enqueue for offline background sync
-    if (isOnline) {
+    if (isOnline && navigator.onLine) {
       try {
         const cleanMsg = sanitizeForFirestore(newMsg);
-        await setDoc(doc(firestoreDb, 'messages', messageId), cleanMsg);
-
-        // Update conversation summary for realtime list view
-        const cleanConv = sanitizeForFirestore({
-          id: convId,
-          participantIds: [currentUser.id, activeRecipientId],
-          lastMessageTime: Date.now(),
-          lastMessagePreview: rawContent.substring(0, 100),
-        });
         // Send in-app notification alert to the recipient so push/sound/tile triggers
         const notifId = `notif_msg_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
         const msgNotif: NotificationItem = {
@@ -268,7 +260,12 @@ export const MessagingHub: React.FC<MessagingHubProps> = ({
           timestamp: Date.now(),
           actionUrl: `messages?user=${currentUser.id}&name=${encodeURIComponent(currentUser.name || 'Resident')}`,
         };
-        await setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(msgNotif));
+        await firebaseSyncService.trackCloudSync(async () => {
+          await Promise.all([
+            setDoc(doc(firestoreDb, 'messages', messageId), cleanMsg),
+            setDoc(doc(firestoreDb, 'notifications', notifId), sanitizeForFirestore(msgNotif)),
+          ]);
+        });
       } catch (err) {
         console.warn('Direct firestore send failed, enqueueing offline:', err);
         await offlineSyncService.enqueueAction('send_message', newMsg);
