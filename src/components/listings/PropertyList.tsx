@@ -30,6 +30,7 @@ import { useAuth } from '../../context/AuthContext';
 import { ZIMBABWE_PROVINCES, getAllCitiesAndTowns } from '../../data/zimbabweLocations';
 import { PromotionalCarousel } from '../common/PromotionalCarousel';
 import { ClassifiedAdsSection } from './ClassifiedAdsSection';
+import { firebaseSyncService } from '../../services/firebaseSync';
 
 interface PropertyListProps {
   onOpenCreateListing: () => void;
@@ -92,6 +93,10 @@ export const PropertyList: React.FC<PropertyListProps> = ({
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
+
+  React.useEffect(() => {
+    firebaseSyncService.refreshPublicCatalog();
+  }, []);
 
   // Live queries from local reactive IndexedDB
   const allProperties = useLiveQuery(() => db.properties.toArray(), []) || [];

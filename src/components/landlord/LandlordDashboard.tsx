@@ -6,6 +6,7 @@ import { db } from '../../db/db';
 import { db as firestoreDb, sanitizeForFirestore } from '../../db/firebase';
 import { doc, updateDoc, setDoc, deleteDoc, deleteField } from 'firebase/firestore';
 import { offlineSyncService } from '../../services/offlineSync';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import { TenantManagement } from './TenantManagement';
 import { RentCollection } from './RentCollection';
 import { LeaseManagement } from './LeaseManagement';
@@ -88,6 +89,10 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
       setActiveSubTab(resolved);
     }
   }, [initialSubTab, role]);
+
+  React.useEffect(() => {
+    firebaseSyncService.refreshPublicCatalog();
+  }, []);
 
   const [editingProperty, setEditingProperty] = useState<Property | null>(null);
   const [previewingProperty, setPreviewingProperty] = useState<Property | null>(null);

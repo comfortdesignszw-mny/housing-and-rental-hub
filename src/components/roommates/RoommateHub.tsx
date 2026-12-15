@@ -6,6 +6,7 @@ import { CreateRoommateProfileModal } from './CreateRoommateProfileModal';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../db/db';
 import { useAuth } from '../../context/AuthContext';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import {
   Users,
   Sparkles,
@@ -33,6 +34,10 @@ export const RoommateHub: React.FC<RoommateHubProps> = ({ onStartChat, onOpenAut
 
   const [selectedProfile, setSelectedProfile] = useState<RoommateProfile | null>(null);
   const [showEditProfileModal, setShowEditProfileModal] = useState(false);
+
+  React.useEffect(() => {
+    firebaseSyncService.refreshPublicCatalog();
+  }, []);
 
   // Load all roommate profiles
   const allProfiles = useLiveQuery(() => db.roommateProfiles.toArray(), []) || [];

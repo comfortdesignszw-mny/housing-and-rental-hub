@@ -170,7 +170,7 @@ service cloud.firestore {
 
     match /properties/{propertyId} {
       // Public non-PII property catalog readable globally by visitors & signed-in users
-      allow get, list: if resource.data.id is string;
+      allow get, list: if true;
 
       // Only active authenticated owners or admin can create; owners cannot forge landlordId
       allow create: if isSignedIn() && isAccountActive() && isValidId(propertyId) && isValidProperty(incoming()) &&
@@ -266,7 +266,7 @@ service cloud.firestore {
     }
 
     match /roommateProfiles/{profileId} {
-      allow get, list: if resource.data.id is string;
+      allow get, list: if true;
 
       allow create: if isSignedIn() && isAccountActive() && isValidId(profileId) && isValidRoommate(incoming()) &&
         incoming().id == profileId &&
@@ -592,7 +592,7 @@ service cloud.firestore {
     }
 
     match /propertiesNeeded/{requestId} {
-      allow get, list: if resource.data.status in ['active', 'found', 'fulfilled'];
+      allow get, list: if true;
 
       allow create: if isSignedIn() && isAccountActive() && isValidId(requestId) && isValidPropertyNeeded(incoming()) &&
         incoming().id == requestId &&
@@ -710,7 +710,7 @@ service cloud.firestore {
     }
 
     match /classifiedAds/{adId} {
-      allow get, list: if resource.data.active == true || isAdmin();
+      allow get, list: if true;
 
       allow create: if isAdmin() && isValidId(adId) && isValidClassifiedAd(incoming()) &&
         incoming().id == adId &&

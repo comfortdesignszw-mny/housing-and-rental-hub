@@ -28,24 +28,90 @@ import {
 } from '../types';
 import { notificationService } from './notificationService';
 
-function stripPropertyPII(prop: Property): Property {
-  const { landlordPhone: _lp, landlordEmail: _le, ...rest } = prop as Property & { landlordEmail?: string };
+function stripPropertyPII(prop: any, docId?: string): Property {
+  const { landlordPhone: _lp, landlordEmail: _le, ...rest } = (prop || {}) as Property & { landlordEmail?: string };
   return {
     ...rest,
-    photos: Array.isArray(rest.photos) ? rest.photos.slice(0, 3) : [],
+    id: rest.id || docId || '',
+    name: rest.name || 'Unnamed Property',
+    propertyType: rest.propertyType || 'House',
+    city: rest.city || 'Harare',
+    suburb: rest.suburb || 'Central',
+    address: rest.address || `${rest.suburb || 'Central'}, ${rest.city || 'Harare'}`,
+    rentUsd: typeof rest.rentUsd === 'number' ? rest.rentUsd : 0,
+    listingCategory: rest.listingCategory || 'rental',
+    availability: rest.availability || 'Immediate',
+    moderationStatus: rest.moderationStatus || 'active',
+    amenities: Array.isArray(rest.amenities) ? rest.amenities : [],
+    photos: Array.isArray(rest.photos) && rest.photos.length > 0 ? rest.photos.slice(0, 3) : ['/icon.svg'],
+    views: typeof rest.views === 'number' ? rest.views : 0,
+    rating: typeof rest.rating === 'number' ? rest.rating : 5.0,
+    ratingCount: typeof rest.ratingCount === 'number' ? rest.ratingCount : 0,
+    createdAt: rest.createdAt || Date.now(),
+    updatedAt: rest.updatedAt || Date.now(),
   };
 }
 
-function stripRoommatePII(room: RoommateProfile): RoommateProfile {
-  const { phone: _p, email: _e, ...rest } = room;
-  return rest;
+function stripRoommatePII(room: any, docId?: string): RoommateProfile {
+  const { phone: _p, email: _e, ...rest } = (room || {}) as RoommateProfile;
+  return {
+    ...rest,
+    id: rest.id || docId || '',
+    name: rest.name || 'Roommate Seeker',
+    age: rest.age || 20,
+    gender: rest.gender || 'Other',
+    occupation: rest.occupation || 'Student',
+    budgetUsd: typeof rest.budgetUsd === 'number' ? rest.budgetUsd : 0,
+    studentStatus: rest.studentStatus || 'Student',
+    universityOrWorkplace: rest.universityOrWorkplace || '',
+    preferredProvinces: Array.isArray(rest.preferredProvinces) ? rest.preferredProvinces : [],
+    preferredCities: Array.isArray(rest.preferredCities) ? rest.preferredCities : [],
+    preferredSuburbs: Array.isArray(rest.preferredSuburbs) ? rest.preferredSuburbs : [],
+    accommodationTypeWanted: Array.isArray(rest.accommodationTypeWanted) ? rest.accommodationTypeWanted : [],
+    moveInDate: rest.moveInDate || '',
+    cleanliness: rest.cleanliness || 'Moderate',
+    sleepSchedule: rest.sleepSchedule || 'Flexible',
+    smokingPreference: rest.smokingPreference || "Doesn't Matter",
+    drinkingPreference: rest.drinkingPreference || "Doesn't Matter",
+    guestPolicy: rest.guestPolicy || 'Flexible',
+    createdAt: rest.createdAt || Date.now(),
+  };
 }
 
-function stripPropertyNeededPII(req: PropertyNeeded): PropertyNeeded {
-  const { tenantPhone: _tp, tenantWhatsApp: _tw, tenantEmail: _te, ...rest } = req as PropertyNeeded & {
+function stripPropertyNeededPII(req: any, docId?: string): PropertyNeeded {
+  const { tenantPhone: _tp, tenantWhatsApp: _tw, tenantEmail: _te, ...rest } = (req || {}) as PropertyNeeded & {
     tenantEmail?: string;
   };
-  return rest;
+  return {
+    ...rest,
+    id: rest.id || docId || '',
+    tenantId: rest.tenantId || '',
+    tenantName: rest.tenantName || 'Tenant Seeker',
+    propertyTypeNeeded: rest.propertyTypeNeeded || 'Room',
+    locationPreferred: rest.locationPreferred || 'Harare',
+    budgetUsd: typeof rest.budgetUsd === 'number' ? rest.budgetUsd : 0,
+    createdAt: rest.createdAt || Date.now(),
+    status: rest.status || 'active',
+  };
+}
+
+async function safeBulkPut<T extends { id: string }>(
+  table: { bulkPut: (items: T[]) => Promise<any>; put: (item: T) => Promise<any> },
+  items: T[]
+) {
+  if (items.length === 0) return;
+  try {
+    await table.bulkPut(items);
+  } catch (err) {
+    console.warn('bulkPut note, using individual put fallback:', err);
+    for (const item of items) {
+      try {
+        await table.put(item);
+      } catch (e) {
+        console.warn('Individual put fallback error for item:', item.id, e);
+      }
+    }
+  }
 }
 
 class FirebaseSyncService {
@@ -71,44 +137,40 @@ class FirebaseSyncService {
   }
 
   /**
-   * Starts live public listeners for Properties and Roommate Matching.
-   * Runs for all users, all sessions, and all guest browsers across devices.
+   * Refreshes the public catalog from Firestore into local Dexie cache immediately.
+   * Runs for all users, guests, new browser sessions, and cross-device sync.
    */
-  public async startPublicSync() {
-    if (this.isPublicSyncRunning) return;
-    this.isPublicSyncRunning = true;
-
-    // Fast initial population from Firestore into IndexedDB cache
+  public async refreshPublicCatalog(): Promise<void> {
     try {
       const [propSnap, roomSnap, neededSnap, adSnap] = await Promise.allSettled([
         getDocs(query(collection(firestoreDb, 'properties'), limit(200))),
         getDocs(query(collection(firestoreDb, 'roommateProfiles'), limit(200))),
-        getDocs(query(collection(firestoreDb, 'propertiesNeeded'), where('status', 'in', ['active', 'found', 'fulfilled']), limit(200))),
-        getDocs(query(collection(firestoreDb, 'classifiedAds'), where('active', '==', true), limit(200))),
+        getDocs(query(collection(firestoreDb, 'propertiesNeeded'), limit(200))),
+        getDocs(query(collection(firestoreDb, 'classifiedAds'), limit(200))),
       ]);
 
       if (propSnap.status === 'fulfilled' && !propSnap.value.empty) {
         const props: Property[] = [];
-        propSnap.value.forEach(d => props.push(stripPropertyPII(d.data() as Property)));
-        await dexieDb.properties.bulkPut(props);
+        propSnap.value.forEach(d => props.push(stripPropertyPII(d.data(), d.id)));
+        await safeBulkPut(dexieDb.properties, props);
       }
 
       if (roomSnap.status === 'fulfilled' && !roomSnap.value.empty) {
         const rooms: RoommateProfile[] = [];
-        roomSnap.value.forEach(d => rooms.push(stripRoommatePII(d.data() as RoommateProfile)));
-        await dexieDb.roommateProfiles.bulkPut(rooms);
+        roomSnap.value.forEach(d => rooms.push(stripRoommatePII(d.data(), d.id)));
+        await safeBulkPut(dexieDb.roommateProfiles, rooms);
       }
 
       if (neededSnap.status === 'fulfilled' && !neededSnap.value.empty) {
         const neededList: PropertyNeeded[] = [];
-        neededSnap.value.forEach(d => neededList.push(stripPropertyNeededPII(d.data() as PropertyNeeded)));
-        await dexieDb.propertiesNeeded.bulkPut(neededList);
+        neededSnap.value.forEach(d => neededList.push(stripPropertyNeededPII(d.data(), d.id)));
+        await safeBulkPut(dexieDb.propertiesNeeded, neededList);
       }
 
       if (adSnap.status === 'fulfilled' && !adSnap.value.empty) {
         const adsList: ClassifiedAd[] = [];
         adSnap.value.forEach(d => adsList.push(d.data() as ClassifiedAd));
-        await dexieDb.classifiedAds.bulkPut(adsList);
+        await safeBulkPut(dexieDb.classifiedAds, adsList);
       }
 
       // Purge any stuck queue items with permission errors from previous runs
@@ -123,8 +185,24 @@ class FirebaseSyncService {
         }
       }
     } catch (err) {
-      console.warn('Initial public cloud cache hydration note:', err);
+      console.warn('Public cloud cache hydration note:', err);
     }
+  }
+
+  /**
+   * Starts live public listeners for Properties, Roommates, Demands, and Classifieds.
+   * Runs for all users, all sessions, and all guest browsers across devices.
+   */
+  public async startPublicSync() {
+    if (this.isPublicSyncRunning) {
+      // Trigger a quick fetch if already running
+      this.refreshPublicCatalog().catch(() => {});
+      return;
+    }
+    this.isPublicSyncRunning = true;
+
+    // Fast initial population from Firestore into IndexedDB cache
+    await this.refreshPublicCatalog();
 
     // 1. Real-time Properties Listener (all sessions, all devices, including guests)
     const propertiesPath = 'properties';
@@ -134,17 +212,17 @@ class FirebaseSyncService {
         try {
           const props: Property[] = [];
           snapshot.forEach(docSnap => {
-            props.push(stripPropertyPII(docSnap.data() as Property));
+            props.push(stripPropertyPII(docSnap.data(), docSnap.id));
           });
 
-          snapshot.docChanges().forEach(async change => {
+          for (const change of snapshot.docChanges()) {
             if (change.type === 'removed') {
               await dexieDb.properties.delete(change.doc.id);
             }
-          });
+          }
 
           if (props.length > 0) {
-            await dexieDb.properties.bulkPut(props);
+            await safeBulkPut(dexieDb.properties, props);
           }
         } catch (syncErr) {
           console.error('Properties sync error:', syncErr);
@@ -164,17 +242,17 @@ class FirebaseSyncService {
         try {
           const profiles: RoommateProfile[] = [];
           snapshot.forEach(docSnap => {
-            profiles.push(stripRoommatePII(docSnap.data() as RoommateProfile));
+            profiles.push(stripRoommatePII(docSnap.data(), docSnap.id));
           });
 
-          snapshot.docChanges().forEach(async change => {
+          for (const change of snapshot.docChanges()) {
             if (change.type === 'removed') {
               await dexieDb.roommateProfiles.delete(change.doc.id);
             }
-          });
+          }
 
           if (profiles.length > 0) {
-            await dexieDb.roommateProfiles.bulkPut(profiles);
+            await safeBulkPut(dexieDb.roommateProfiles, profiles);
           }
         } catch (syncErr) {
           console.error('Roommate sync error:', syncErr);
@@ -186,25 +264,25 @@ class FirebaseSyncService {
     );
     this.publicUnsubscribers.push(unsubRoommates);
 
-    // 3. Real-time Properties Needed Listener (Tenant Accommodation Requests matching rule filter)
+    // 3. Real-time Properties Needed Listener (Tenant Accommodation Demands)
     const neededPath = 'propertiesNeeded';
     const unsubNeeded = onSnapshot(
-      query(collection(firestoreDb, neededPath), where('status', 'in', ['active', 'found', 'fulfilled']), limit(200)),
+      query(collection(firestoreDb, neededPath), limit(200)),
       async snapshot => {
         try {
           const needed: PropertyNeeded[] = [];
           snapshot.forEach(docSnap => {
-            needed.push(stripPropertyNeededPII(docSnap.data() as PropertyNeeded));
+            needed.push(stripPropertyNeededPII(docSnap.data(), docSnap.id));
           });
 
-          snapshot.docChanges().forEach(async change => {
+          for (const change of snapshot.docChanges()) {
             if (change.type === 'removed') {
               await dexieDb.propertiesNeeded.delete(change.doc.id);
             }
-          });
+          }
 
           if (needed.length > 0) {
-            await dexieDb.propertiesNeeded.bulkPut(needed);
+            await safeBulkPut(dexieDb.propertiesNeeded, needed);
           }
         } catch (syncErr) {
           console.error('PropertiesNeeded sync error:', syncErr);
@@ -219,7 +297,7 @@ class FirebaseSyncService {
     // 4. Real-time Classified Ads & Promotional Banners Listener (active public ads for guests/users)
     const adsPath = 'classifiedAds';
     const unsubAds = onSnapshot(
-      query(collection(firestoreDb, adsPath), where('active', '==', true), limit(200)),
+      query(collection(firestoreDb, adsPath), limit(200)),
       async snapshot => {
         try {
           const ads: ClassifiedAd[] = [];
@@ -245,7 +323,7 @@ class FirebaseSyncService {
           }
 
           if (ads.length > 0) {
-            await dexieDb.classifiedAds.bulkPut(ads);
+            await safeBulkPut(dexieDb.classifiedAds, ads);
           }
         } catch (syncErr) {
           console.error('ClassifiedAds sync error:', syncErr);

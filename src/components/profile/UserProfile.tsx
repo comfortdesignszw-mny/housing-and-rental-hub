@@ -58,6 +58,7 @@ import { RenewalTermsModal } from '../legal/RenewalTermsModal';
 import { CopyrightAgentModal } from '../legal/CopyrightAgentModal';
 import { NotificationSettingsModal } from '../notifications/NotificationSettingsModal';
 import { notificationService } from '../../services/notificationService';
+import { firebaseSyncService } from '../../services/firebaseSync';
 import {
   exportAccountData,
   downloadAccountDataFile,
@@ -92,6 +93,10 @@ export const UserProfile: React.FC<UserProfileProps> = ({
 
   // Navigation tab inside Profile: profile overview vs manage needed properties vs admin vs cache
   const [activeProfileTab, setActiveProfileTab] = useState<'profile' | 'needed_properties' | 'admin' | 'db'>('profile');
+
+  useEffect(() => {
+    firebaseSyncService.refreshPublicCatalog();
+  }, []);
 
   // Properties Needed CRUD states
   const [editingPropertyNeeded, setEditingPropertyNeeded] = useState<PropertyNeeded | null>(null);
